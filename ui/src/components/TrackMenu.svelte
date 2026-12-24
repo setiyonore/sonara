@@ -8,13 +8,15 @@
   import Radio from "@lucide/svelte/icons/radio";
   import User from "@lucide/svelte/icons/user";
   import X from "@lucide/svelte/icons/x";
-  import { api, artistLine } from "../lib/api";
+  import { api, artistLine, type Track } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
   import { addToPlaylist, app, enqueue, isLiked, openAlbum, openArtist, refreshLibrary, run, startRadio, toggleLike } from "../lib/store.svelte";
   import Cover from "./Cover.svelte";
 
-  const menu = $derived(app.menu!);
+  type MenuState = NonNullable<typeof app.menu>;
+  let { menu }: { menu: MenuState } = $props();
   const track = $derived(menu.track);
+  const artist = $derived(track.artists.find((a) => a.id));
   let picking = $state(false);
   let box = $state<HTMLElement>();
   let place = $state({ left: 0, top: 0 });
@@ -32,13 +34,14 @@
 
   const close = () => (app.menu = null);
 
-  function act(work: () => unknown) {
+  function act(work: (picked: MenuState) => unknown) {
+    const picked = $state.snapshot(menu) as MenuState;
     close();
-    void work();
+    void work(picked);
   }
 
-  async function removeFrom(id: number) {
-    await run(api.playlistRemove(id, track));
+  async function removeFrom(id: number, target: Track) {
+    await run(api.playlistRemove(id, target));
     await refreshLibrary();
   }
 </script>
@@ -53,40 +56,43 @@
   {#if picking}
     <div class="scroll">
       {#each app.library.playlists as p (p.id)}
-        <button role="menuitem" onclick={() => act(() => addToPlaylist(p.id, track))}><Bookmark size={18} /><span class="ellipsis">{p.name}</span></button>
+        <button role="menuitem" onclick={() => act((m) => addToPlaylist(p.id, m.track))}><Bookmark size={18} /><span class="ellipsis">{p.name}</span></button>
       {/each}
     </div>
     <form onsubmit={(e) => {
       e.preventDefault();
       const name = String(new FormData(e.currentTarget).get("name") ?? "").trim();
       if (!name) return;
-      act(async () => {
+      act(async (m) => {
         const id = await run(api.playlistCreate(name));
         if (id === undefined) return;
         await refreshLibrary();
-        await addToPlaylist(id, track);
+        await addToPlaylist(id, m.track);
       });
     }}>
       <input name="name" placeholder={t("newPlaylist")} aria-label={t("playlistName")} maxlength="80" />
       <button class="icon" aria-label={t("create")}><Plus size={18} /></button>
     </form>
   {:else}
-    <button role="menuitem" onclick={() => act(() => enqueue([track], true))}><ListStart size={18} />{t("playNext")}</button>
-    <button role="menuitem" onclick={() => act(() => enqueue([track], false))}><ListPlus size={18} />{t("addToQueue")}</button>
+    <button role="menuitem" onclick={() => act((m) => enqueue([m.track], true))}><ListStart size={18} />{t("playNext")}</button>
+    <button role="menuitem" onclick={() => act((m) => enqueue([m.track], false))}><ListPlus size={18} />{t("addToQueue")}</button>
     {#if track.source === "youtube"}
-      <button role="menuitem" onclick={() => act(() => startRadio(track))}><Radio size={18} />{t("startRadio")}</button>
+      <button role="menuitem" onclick={() => act((m) => startRadio(m.track))}><Radio size={18} />{t("startRadio")}</button>
     {/if}
     <button role="menuitem" onclick={() => (picking = true)}><Plus size={18} />{t("addToPlaylist")}</button>
-    <button role="menuitem" onclick={() => act(() => toggleLike(track))}>
+    <button role="menuitem" onclick={() => act((m) => toggleLike(m.track))}>
       <Heart size={18} fill={isLiked(track) ? "currentColor" : "none"} />{isLiked(track) ? t("unlike") : t("like")}</button>
     {#if track.album?.id}
-      <button role="menuitem" onclick={() => act(() => openAlbum(track.album!.id!, track.album!.name))}><Disc3 size={18} />{t("goToAlbum")}</button>
+      <button role="menuitem" onclick={() => act((m) => openAlbum(m.track.album!.id!, m.track.album!.name))}><Disc3 size={18} />{t("goToAlbum")}</button>
     {/if}
-    {#if track.artists[0]?.id}
-      <button role="menuitem" onclick={() => act(() => openArtist(track.artists[0].id!, track.artists[0].name))}><User size={18} />{t("goToArtist")}</button>
+    {#if artist?.id}
+      <button role="menuitem" onclick={() => act((m) => {
+        const target = m.track.artists.find((a) => a.id);
+        if (target?.id) openArtist(target.id, target.name);
+      })}><User size={18} />{t("goToArtist")}</button>
     {/if}
     {#if menu.playlist !== undefined}
-      <button role="menuitem" onclick={() => act(() => removeFrom(menu.playlist!))}><X size={18} />{t("removeFromPlaylist")}</button>
+      <button role="menuitem" onclick={() => act((m) => removeFrom(m.playlist!, m.track))}><X size={18} />{t("removeFromPlaylist")}</button>
     {/if}
   {/if}
 </div>

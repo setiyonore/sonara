@@ -146,7 +146,7 @@
   </div>
 
   {#if app.expanded}<NowPlaying />{/if}
-  {#if app.menu}<TrackMenu />{/if}
+  {#if app.menu}<TrackMenu menu={app.menu} />{/if}
   {#if naming}<NameDialog onclose={() => (naming = false)} />{/if}
   <UpdateBanner />
 {/if}

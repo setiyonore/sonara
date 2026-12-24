@@ -289,6 +289,19 @@ mod tests {
     }
 
     #[test]
+    fn putar_berikutnya_menyisip_tepat_setelah_lagu_berjalan() {
+        let mut q = queue("abcd", 1);
+        assert_eq!(q.current().unwrap().track.id, "b");
+        q.play_next(track("X"));
+        assert_eq!(ids(&q), "abXcd");
+        assert_eq!(q.position(), 1);
+        assert_eq!(q.peek_next(false).unwrap().track.id, "X");
+        q.play_next(track("Y"));
+        assert_eq!(ids(&q), "abYXcd");
+        assert_eq!(q.peek_next(true).unwrap().track.id, "Y");
+    }
+
+    #[test]
     fn mundur_dan_kosongkan() {
         let mut q = queue("abc", 1);
         assert_eq!(q.back().unwrap().track.id, "a");

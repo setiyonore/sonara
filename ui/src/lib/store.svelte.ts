@@ -139,27 +139,38 @@ export const isLiked = (track: Track) => {
 };
 
 export async function toggleLike(track: Track) {
-  await run(api.setLiked(track, !isLiked(track)));
+  const plain = $state.snapshot(track) as Track;
+  const next = !isLiked(plain);
+  if ((await run(api.setLiked(plain, next).then(() => true))) === undefined) return;
+  if (app.player.current && trackKey(app.player.current.track) === trackKey(plain)) {
+    app.player.liked = next;
+  }
   await refreshLibrary();
+  toast(t(next ? "likedAdded" : "likedRemoved"));
 }
 
 export async function addToPlaylist(id: number, track: Track) {
+  const plain = $state.snapshot(track) as Track;
   const name = app.library.playlists.find((p) => p.id === id)?.name ?? "";
-  const added = await run(api.playlistAdd(id, track));
+  const added = await run(api.playlistAdd(id, plain));
   if (added === undefined) return;
   toast(t(added ? "added" : "alreadyAdded", { p: name }));
   await refreshLibrary();
 }
 
 export async function enqueue(tracks: Track[], next: boolean) {
-  if ((await run(api.enqueue(tracks, next).then(() => true))) !== undefined) toast(t("queued"));
+  const plain = $state.snapshot(tracks) as Track[];
+  if ((await run(api.enqueue(plain, next).then(() => true))) !== undefined) {
+    toast(t(next ? "queuedNext" : "queued"));
+  }
 }
 
 export async function startRadio(track: Track) {
   if (app.radioBusy) return;
   app.radioBusy = true;
   try {
-    const added = await run(api.playRadio(track));
+    const plain = $state.snapshot(track) as Track;
+    const added = await run(api.playRadio(plain));
     if (added !== undefined) {
       toast(added > 0 ? t("radioStarted", { n: added }) : t("radioEmpty"));
     }

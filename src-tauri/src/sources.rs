@@ -42,10 +42,18 @@ mod imp {
 
         pub fn open_stream(&self, id: &str) -> Reply<(RemoteFile, f32)> {
             let yt = self.yt()?;
-            // Percobaan kedua memakai pengenal pengunjung baru.
-            let s = yt.stream(id).or_else(|_| yt.stream(id))?;
+            // Coba hingga 3 kali; tiap kegagalan menyegarkan `player_visitor`
+            // baru dari `www.youtube.com/visitor_id`.
+            let s = yt.stream(id).or_else(|_| yt.stream(id)).or_else(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                yt.reset_player_visitor();
+                yt.stream(id)
+            })?;
             let id = id.to_string();
-            let renew: Renew = Box::new(move || Ok(yt.stream(&id)?.link));
+            let renew: Renew = Box::new(move || {
+                yt.reset_player_visitor();
+                Ok(yt.stream(&id)?.link)
+            });
             Ok((
                 RemoteFile::open(self.http.clone(), s.link, Some(renew)),
                 s.loudness_db,

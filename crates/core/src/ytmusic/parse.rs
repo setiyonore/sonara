@@ -230,14 +230,34 @@ fn list_item(v: &Value) -> Option<Item> {
     let duration_ms = runs(fixed)
         .chain((1..columns).flat_map(|i| runs(column(i))))
         .find_map(duration);
+    let mut track_artists = artists(column(1));
+    if track_artists.iter().all(|a| a.id.is_none())
+        && let Some(artist_id) = menu_target(v, CardKind::Artist)
+    {
+        if let Some(first) = track_artists.first_mut() {
+            first.id = Some(artist_id);
+        } else {
+            track_artists.push(Link {
+                name: String::new(),
+                id: Some(artist_id),
+            });
+        }
+    }
+    let album = (1..columns)
+        .flat_map(|i| links(column(i), CardKind::Album))
+        .next()
+        .or_else(|| {
+            menu_target(v, CardKind::Album).map(|id| Link {
+                name: name.clone(),
+                id: Some(id),
+            })
+        });
     Some(Item::Track(Track {
         source: Source::Youtube,
         id: video.into(),
         title: name,
-        artists: artists(column(1)),
-        album: (1..columns)
-            .flat_map(|i| links(column(i), CardKind::Album))
-            .next(),
+        artists: track_artists,
+        album,
         duration_ms: duration_ms.unwrap_or(0),
         artwork,
         explicit: is_explicit(v),
@@ -264,14 +284,29 @@ pub fn queue(root: &Value) -> Vec<Track> {
     entries
         .filter_map(|e| find(e, "playlistPanelVideoRenderer"))
         .filter_map(|v| {
+            let title = text(&v["title"]);
+            let mut track_artists = artists(&v["longBylineText"]);
+            if track_artists.iter().all(|a| a.id.is_none())
+                && let Some(artist_id) = menu_target(v, CardKind::Artist)
+                && let Some(first) = track_artists.first_mut()
+            {
+                first.id = Some(artist_id);
+            }
+            let album = links(&v["longBylineText"], CardKind::Album)
+                .into_iter()
+                .next()
+                .or_else(|| {
+                    menu_target(v, CardKind::Album).map(|id| Link {
+                        name: title.clone(),
+                        id: Some(id),
+                    })
+                });
             Some(Track {
                 source: Source::Youtube,
                 id: v["videoId"].as_str()?.into(),
-                title: text(&v["title"]),
-                artists: artists(&v["longBylineText"]),
-                album: links(&v["longBylineText"], CardKind::Album)
-                    .into_iter()
-                    .next(),
+                title,
+                artists: track_artists,
+                album,
                 duration_ms: runs(&v["lengthText"]).find_map(duration).unwrap_or(0),
                 artwork: artwork(&v["thumbnail"]),
                 explicit: is_explicit(v),
@@ -336,9 +371,21 @@ fn target(nav: &Value) -> Option<(CardKind, String)> {
         "MUSIC_PAGE_TYPE_ARTIST" | "MUSIC_PAGE_TYPE_USER_CHANNEL" => CardKind::Artist,
         _ if id.starts_with("MPREb_") => CardKind::Album,
         _ if id.starts_with("VL") => CardKind::Playlist,
+        _ if id.starts_with("UC") => CardKind::Artist,
         _ => return None,
     };
     Some((kind, id.into()))
+}
+
+fn menu_target(v: &Value, want: CardKind) -> Option<String> {
+    v["menu"]["menuRenderer"]["items"]
+        .as_array()?
+        .iter()
+        .find_map(|item| {
+            let nav = &item["menuNavigationItemRenderer"]["navigationEndpoint"];
+            let (kind, id) = target(nav)?;
+            (kind == want).then_some(id)
+        })
 }
 
 fn links(v: &Value, kind: CardKind) -> Vec<Link> {
@@ -495,6 +542,27 @@ mod tests {
         for bad in ["3,8 jt", "2024", "1:2", "a:bc", ":30", ""] {
             assert_eq!(duration(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn tautan_menu_melengkapi_album_dan_penyanyi() {
+        let row = json!({ "musicResponsiveListItemRenderer": {
+            "playlistItemData": { "videoId": "vid2" },
+            "flexColumns": [
+                column(json!([{ "text": "Lagu" }])),
+                column(json!([{ "text": "Penyanyi Polos" }, { "text": " • " }, { "text": "3:15" }]))
+            ],
+            "menu": { "menuRenderer": { "items": [
+                { "menuNavigationItemRenderer": { "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_abc" } } } },
+                { "menuNavigationItemRenderer": { "navigationEndpoint": { "browseEndpoint": { "browseId": "UCxyz123" } } } }
+            ] } }
+        } });
+        let root = json!({ "musicShelfRenderer": { "contents": [row] } });
+        let page = page(&root, "");
+        let t = page.tracks().next().unwrap();
+        assert_eq!(t.artists[0].name, "Penyanyi Polos");
+        assert_eq!(t.artists[0].id.as_deref(), Some("UCxyz123"));
+        assert_eq!(t.album.as_ref().unwrap().id.as_deref(), Some("MPREb_abc"));
     }
 
     #[test]

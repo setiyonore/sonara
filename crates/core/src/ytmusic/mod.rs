@@ -17,11 +17,12 @@ use crate::{Error, Result};
 
 const MUSIC: &str = "https://music.youtube.com/youtubei/v1";
 const PLAYER: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+const VISITOR_ID: &str = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false";
 const WEB_VERSION: &str = "1.20261201.01.00";
 const WEB_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const PLAYER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
-/// AAC-LC 128 kbps, satu-satunya format audio YouTube yang didekode utuh.
-const ITAG_AAC: u64 = 140;
+/// Urutan prioritas format AAC MP4 yang bisa didekode langsung oleh Symphonia.
+const AUDIO_ITAGS: [u64; 3] = [140, 141, 139];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -58,6 +59,10 @@ pub struct YtMusic {
     hl: String,
     gl: String,
     visitor: Mutex<Option<String>>,
+    /// Pengenal pengunjung khusus klien pemutar (`www.youtube.com/visitor_id`)
+    /// agar tidak tercampur dengan visitorData `WEB_REMIX` yang sering memicu
+    /// `LOGIN_REQUIRED` di jaringan seluler.
+    player_visitor: Mutex<Option<String>>,
 }
 
 impl YtMusic {
@@ -67,7 +72,77 @@ impl YtMusic {
             hl: language.into(),
             gl: region.into(),
             visitor: Mutex::new(None),
+            player_visitor: Mutex::new(None),
         }
+    }
+
+    /// Menghapus pengenal pengunjung pemutar supaya permintaan berikutnya
+    /// meminta token baru (berguna setelah galat 403 / penolakan bot).
+    pub fn reset_player_visitor(&self) {
+        *self
+            .player_visitor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    fn player_client(&self, visitor: Option<&str>) -> Value {
+        let mut client = json!({
+            "clientName": "VISIONOS",
+            "clientVersion": "1.02",
+            "deviceMake": "Apple",
+            "deviceModel": "RealityDevice17,1",
+            "osName": "visionOS",
+            "osVersion": "26.5.23O471",
+            "hl": self.hl,
+            "gl": self.gl,
+        });
+        if let Some(v) = visitor {
+            client["visitorData"] = v.into();
+        }
+        client
+    }
+
+    fn ensure_player_visitor(&self) -> Result<String> {
+        if let Some(v) = self
+            .player_visitor
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        {
+            return Ok(v);
+        }
+        let body = json!({ "context": { "client": self.player_client(None) } });
+        let headers = [
+            ("User-Agent", PLAYER_AGENT),
+            ("X-Youtube-Client-Name", "101"),
+            ("X-Youtube-Client-Version", "1.02"),
+        ];
+        let fresh = self
+            .http
+            .post_json(VISITOR_ID, &headers, &body)
+            .ok()
+            .and_then(|res| {
+                res.pointer("/responseContext/visitorData")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            });
+        let visitor = match fresh {
+            Some(v) if !v.is_empty() => v,
+            _ => {
+                // Fallback ke visitorData WEB_REMIX bila visitor_id gagal.
+                if self.visitor().is_none() {
+                    let _ = self.suggestions("a");
+                }
+                self.visitor().unwrap_or_default()
+            }
+        };
+        if !visitor.is_empty() {
+            *self
+                .player_visitor
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(visitor.clone());
+        }
+        Ok(visitor)
     }
 
     fn visitor(&self) -> Option<String> {
@@ -176,18 +251,9 @@ impl YtMusic {
     }
 
     pub fn stream(&self, video_id: &str) -> Result<Stream> {
-        if self.visitor().is_none() {
-            // Permintaan pertama mengisi pengenal pengunjung yang diminta pemutar.
-            self.suggestions("a")?;
-        }
-        let visitor = self.visitor().unwrap_or_default();
+        let visitor = self.ensure_player_visitor()?;
         let body = json!({
-            "context": { "client": {
-                "clientName": "VISIONOS", "clientVersion": "1.02",
-                "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
-                "osName": "visionOS", "osVersion": "26.5.23O471",
-                "hl": self.hl, "gl": self.gl, "visitorData": visitor,
-            }},
+            "context": { "client": self.player_client((!visitor.is_empty()).then_some(visitor.as_str())) },
             "videoId": video_id,
         });
         let headers = [
@@ -199,27 +265,77 @@ impl YtMusic {
         let res = self.http.post_json(PLAYER, &headers, &body)?;
         let status = &res["playabilityStatus"];
         if status["status"] != "OK" {
-            // Pengunjung baru kadang lolos saat yang lama ditolak.
-            *self.visitor.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            // Reset pengenal pengunjung agar percobaan berikutnya memakai token baru.
+            self.reset_player_visitor();
             let reason = status["reason"].as_str().unwrap_or("ditolak server");
             return Err(Error::Unplayable(reason.into()));
         }
         let formats = res["streamingData"]["adaptiveFormats"].as_array();
-        let format = formats
-            .into_iter()
-            .flatten()
-            .find(|f| f["itag"] == ITAG_AAC && f["url"].is_string())
-            .ok_or_else(|| Error::Unplayable("tidak ada audio AAC terbuka".into()))?;
-        let len = format["contentLength"]
-            .as_str()
-            .and_then(|s| s.parse().ok());
+        let format = pick_audio_format(formats.map(Vec::as_slice).unwrap_or(&[]));
+        let Some((url, len, loudness_db)) = format else {
+            // Kadang server menjawab OK tanpa URL terbuka ketika visitorData
+            // mulai dibatasi, jadi tetap segarkan untuk percobaan ulang.
+            self.reset_player_visitor();
+            return Err(Error::Unplayable("tidak ada audio AAC terbuka".into()));
+        };
         Ok(Stream {
             link: Link {
-                url: format["url"].as_str().unwrap_or_default().into(),
-                len: len.ok_or_else(|| Error::Parse("ukuran audio tidak ada".into()))?,
+                url,
+                len,
                 user_agent: PLAYER_AGENT.into(),
             },
-            loudness_db: format["loudnessDb"].as_f64().unwrap_or(0.0) as f32,
+            loudness_db,
         })
+    }
+}
+
+fn pick_audio_format(formats: &[Value]) -> Option<(String, u64, f32)> {
+    let extract = |f: &Value| -> Option<(String, u64, f32)> {
+        let url = f["url"].as_str()?.to_string();
+        let len = f["contentLength"].as_str()?.parse::<u64>().ok()?;
+        let loudness = f["loudnessDb"].as_f64().unwrap_or(0.0) as f32;
+        Some((url, len, loudness))
+    };
+
+    for want in AUDIO_ITAGS {
+        if let Some(hit) = formats
+            .iter()
+            .find(|f| f["itag"].as_u64() == Some(want))
+            .and_then(extract)
+        {
+            return Some(hit);
+        }
+    }
+    formats
+        .iter()
+        .find(|f| {
+            f["mimeType"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("audio/mp4"))
+        })
+        .and_then(extract)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memilih_format_audio_mp4_terbaik() {
+        let formats = vec![
+            json!({ "itag": 139, "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"", "url": "https://a/139", "contentLength": "1000" }),
+            json!({ "itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "url": "https://a/251", "contentLength": "2000" }),
+            json!({ "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "url": "https://a/140", "contentLength": "3000", "loudnessDb": -2.5 }),
+        ];
+        let (url, len, db) = pick_audio_format(&formats).unwrap();
+        assert_eq!(url, "https://a/140");
+        assert_eq!(len, 3000);
+        assert!((db + 2.5).abs() < 1e-5);
+
+        // Bila itag 140 tidak ada, jatuh ke itag 139.
+        let fallback = vec![formats[0].clone(), formats[1].clone()];
+        let (url, len, _) = pick_audio_format(&fallback).unwrap();
+        assert_eq!(url, "https://a/139");
+        assert_eq!(len, 1000);
     }
 }

@@ -83,6 +83,33 @@ export function install() {
       case "playlist_tracks": return songs.slice(2, 8);
       case "toggle": base = position(); since = performance.now(); player.playing = !player.playing; push(); return;
       case "play": entries = a.tracks.map((x: Track, i: number) => ({ uid: Date.now() + i, track: x })); jump(a.start); return;
+      case "enqueue": {
+        const incoming = (a.tracks as Track[]).map((x, i) => ({ uid: Date.now() + Math.floor(Math.random() * 1000) + i, track: x }));
+        if (!entries.length) {
+          entries = incoming;
+          jump(0);
+          return;
+        }
+        if (a.next) {
+          entries = [...entries.slice(0, at + 1), ...incoming, ...entries.slice(at + 1)];
+        } else {
+          entries = [...entries, ...incoming];
+        }
+        push();
+        return;
+      }
+      case "set_liked": {
+        const target = a.track as Track;
+        const key = `${target.source}:${target.id}`;
+        library.liked = a.liked
+          ? [target, ...library.liked.filter((x) => `${x.source}:${x.id}` !== key)]
+          : library.liked.filter((x) => `${x.source}:${x.id}` !== key);
+        if (player.current && `${player.current.track.source}:${player.current.track.id}` === key) {
+          player.liked = !!a.liked;
+        }
+        push();
+        return;
+      }
       case "play_radio": {
         const seed = a.track as Track;
         const recs = songs.filter((x) => x.id !== seed.id).slice(0, 8);
