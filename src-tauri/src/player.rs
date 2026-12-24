@@ -1,7 +1,7 @@
 //! Penghubung antrean, sumber lagu, dan mesin audio.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -80,7 +80,7 @@ pub struct Player {
     /// belakangan dikenali dari angka ini lalu dibuang.
     request: AtomicU64,
     failures: AtomicU32,
-    radio_loading: AtomicBool,
+    radio_seed: AtomicU64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -114,7 +114,7 @@ impl Player {
             media: Mutex::new(None),
             request: AtomicU64::new(0),
             failures: AtomicU32::new(0),
-            radio_loading: AtomicBool::new(false),
+            radio_seed: AtomicU64::new(0),
         });
         player.apply_settings();
 
@@ -426,7 +426,10 @@ impl Player {
         let seed = {
             let s = lock(&self.session);
             let entries = s.queue.entries();
-            if entries.is_empty() || s.queue.repeat != Repeat::Off {
+            if entries.is_empty() || s.queue.repeat == Repeat::One {
+                return;
+            }
+            if entries.len() > 1 && s.queue.repeat == Repeat::All {
                 return;
             }
             let remaining = entries.len().saturating_sub(s.queue.position() + 1);
@@ -439,15 +442,14 @@ impl Player {
                 .map(|e| e.uid)
         };
         if let Some(seed) = seed
-            && self
-                .radio_loading
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
+            && self.radio_seed.swap(seed, Ordering::AcqRel) != seed
         {
             let me = self.clone();
             spawn("sonara-radio-otomatis", move || {
                 let result = me.extend_with_radio(seed);
-                me.radio_loading.store(false, Ordering::Release);
+                let _ =
+                    me.radio_seed
+                        .compare_exchange(seed, 0, Ordering::AcqRel, Ordering::Acquire);
                 if let Err(e) = result {
                     log::warn!("radio otomatis gagal dimuat: {}", e.message);
                 }

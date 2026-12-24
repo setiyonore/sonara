@@ -4,9 +4,14 @@
   import CardTile from "./CardTile.svelte";
   import TrackRow from "./TrackRow.svelte";
 
-  /** `list`: lagu ditulis penuh ke bawah. Selain itu lagu digeser ke samping. */
-  let { shelf, list = false, numbered = false }: { shelf: Shelf; list?: boolean; numbered?: boolean } =
-    $props();
+  /** `list`: lagu ditulis penuh ke bawah. `radio`: ketuk lagu memulai antrean
+   *  dari lagu itu saja lalu diisi otomatis dengan rekomendasi serupa. */
+  let {
+    shelf,
+    list = false,
+    numbered = false,
+    radio = false,
+  }: { shelf: Shelf; list?: boolean; numbered?: boolean; radio?: boolean } = $props();
 
   const tracks = $derived(shelf.items.filter((i) => i.type === "track") as Track[]);
   const cards = $derived(shelf.items.filter((i) => i.type === "card") as Card[]);
@@ -18,7 +23,16 @@
   {#if tracks.length}
     <div class={list ? "list pane" : "rail songs"}>
       {#each tracks as track, i (i)}
-        <TrackRow {track} index={numbered ? i + 1 : undefined} onplay={() => run(api.play(tracks, i))} />
+        <TrackRow
+          {track}
+          index={numbered ? i + 1 : undefined}
+          onplay={() =>
+            run(
+              radio && track.source === "youtube"
+                ? api.play([track], 0)
+                : api.play(tracks, i),
+            )}
+        />
       {/each}
     </div>
   {/if}

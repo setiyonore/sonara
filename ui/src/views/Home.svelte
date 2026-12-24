@@ -27,14 +27,14 @@
       {#if recent.length >= 3}
         <section class="pane recent">
           <h2>{t("recent")}</h2>
-          <div>{#each recent as track, i (i)}<TrackRow {track} onplay={() => run(api.play(recent, i))} />{/each}</div>
+          <div>{#each recent as track, i (i)}<TrackRow {track} onplay={() => run(track.source === "youtube" ? api.play([track], 0) : api.play(recent, i))} />{/each}</div>
         </section>
       {/if}
     {/snippet}
     {#snippet children(page)}
       {#each page.shelves as shelf, i (i)}
-        <ShelfView {shelf} />
-        {#if i === 0 && most.length >= 4}<ShelfView shelf={{ title: t("mostPlayed"), items: items(most) }} />{/if}
+        <ShelfView {shelf} radio />
+        {#if i === 0 && most.length >= 4}<ShelfView shelf={{ title: t("mostPlayed"), items: items(most) }} radio />{/if}
       {/each}
     {/snippet}
   </Loadable>

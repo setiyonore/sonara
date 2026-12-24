@@ -10,7 +10,7 @@
   <PageTitle title={t("explore")} />
   <Loadable load={api.explore}>
     {#snippet children(page)}
-      {#each page.shelves as shelf, i (i)}<ShelfView {shelf} />{/each}
+      {#each page.shelves as shelf, i (i)}<ShelfView {shelf} radio />{/each}
     {/snippet}
   </Loadable>
 </div>

@@ -29,7 +29,7 @@
       <Loadable load={() => api.search(search.query, search.filter)}>
         {#snippet children(page)}
           {#each page.shelves as shelf, i (i)}
-            <ShelfView shelf={{ ...shelf, title: shelf.title || (search.filter === "all" && i === 0 ? t("topResult") : "") }} list />
+            <ShelfView shelf={{ ...shelf, title: shelf.title || (search.filter === "all" && i === 0 ? t("topResult") : "") }} list radio />
           {:else}<p class="empty">{t("noResults", { q: search.query })}</p>{/each}
         {/snippet}
       </Loadable>
