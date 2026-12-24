@@ -1,0 +1,236 @@
+import { listen } from "@tauri-apps/api/event";
+import {
+  api,
+  type AppInfo,
+  type Card,
+  type Failure,
+  type Library,
+  type PlayerState,
+  type QueueState,
+  type Settings,
+  type Track,
+  trackKey,
+} from "./api";
+import { describe, setLanguage, t } from "./i18n.svelte";
+
+export type View =
+  | { name: "home" | "explore" | "library" | "search" | "settings" }
+  | { name: "browse"; card: Card }
+  | { name: "list"; list: "liked" | "local" | "recent" }
+  | { name: "playlist"; id: number };
+
+export const ACCENTS: Record<string, string> = {
+  jingga: "#f0803c",
+  merah: "#ef5350",
+  mawar: "#ec5f8f",
+  ungu: "#a57bf0",
+  biru: "#4b9bf5",
+  toska: "#2fb8a6",
+  hijau: "#58b368",
+  kuning: "#e0a526",
+};
+
+export const app = $state({
+  ready: false,
+  light: false,
+  info: { version: "", online: true, mobile: false } as AppInfo,
+  settings: null as Settings | null,
+  player: {
+    current: null,
+    playing: false,
+    busy: false,
+    shuffle: false,
+    repeat: "off",
+    liked: false,
+    sleep: null,
+  } as PlayerState,
+  queue: { entries: [], position: 0 } as QueueState,
+  library: {
+    liked: [],
+    playlists: [],
+    saved: [],
+    local: [],
+    recent: [],
+    mostPlayed: [],
+  } as Library,
+  progress: { position: 0, duration: 0, at: 0 },
+  view: { name: "home" } as View,
+  expanded: false,
+  panel: "none" as "none" | "lyrics" | "queue",
+  menu: null as { track: Track; x: number; y: number; playlist?: number } | null,
+  toast: null as { text: string; id: number } | null,
+});
+
+// Navigasi memakai riwayat peramban supaya tombol kembali Android ikut bekerja.
+
+interface HistoryState {
+  view: View;
+  expanded: boolean;
+}
+
+function record(replace = false) {
+  const state: HistoryState = { view: $state.snapshot(app.view) as View, expanded: app.expanded };
+  history[replace ? "replaceState" : "pushState"](state, "");
+}
+
+export function go(view: View) {
+  app.menu = null;
+  app.view = view;
+  app.expanded = false;
+  record();
+}
+
+export function expand() {
+  if (app.expanded || !app.player.current) return;
+  app.expanded = true;
+  record();
+}
+
+export const back = () => history.back();
+export const forward = () => history.forward();
+
+export const openArtist = (id: string, title: string) =>
+  go({ name: "browse", card: { kind: "artist", id, params: null, title, subtitle: "", artwork: null } });
+
+export const openAlbum = (id: string, title: string) =>
+  go({ name: "browse", card: { kind: "album", id, params: null, title, subtitle: "", artwork: null } });
+
+let toastId = 0;
+
+export function toast(text: string) {
+  const id = ++toastId;
+  app.toast = { text, id };
+  setTimeout(() => {
+    if (app.toast?.id === id) app.toast = null;
+  }, 3200);
+}
+
+/** Menjalankan perintah dan menampilkan pesan kalau gagal. */
+export async function run<T>(work: Promise<T>): Promise<T | undefined> {
+  try {
+    return await work;
+  } catch (error) {
+    console.error(error);
+    toast(describe(error));
+    return undefined;
+  }
+}
+
+export async function refreshLibrary() {
+  const fresh = await run(api.library());
+  if (fresh) app.library = fresh;
+}
+
+export const isLiked = (track: Track) => {
+  const key = trackKey(track);
+  return app.library.liked.some((x) => trackKey(x) === key);
+};
+
+export async function toggleLike(track: Track) {
+  await run(api.setLiked(track, !isLiked(track)));
+  await refreshLibrary();
+}
+
+export async function addToPlaylist(id: number, track: Track) {
+  const name = app.library.playlists.find((p) => p.id === id)?.name ?? "";
+  const added = await run(api.playlistAdd(id, track));
+  if (added === undefined) return;
+  toast(t(added ? "added" : "alreadyAdded", { p: name }));
+  await refreshLibrary();
+}
+
+export async function enqueue(tracks: Track[], next: boolean) {
+  if ((await run(api.enqueue(tracks, next).then(() => true))) !== undefined) toast(t("queued"));
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+export function updateSettings(change: Partial<Settings>) {
+  if (!app.settings) return;
+  Object.assign(app.settings, change);
+  applySettings();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    void run(api.saveSettings($state.snapshot(app.settings) as Settings));
+  }, 150);
+}
+
+const prefersLight = matchMedia("(prefers-color-scheme: light)");
+
+function applySettings() {
+  const s = app.settings;
+  if (!s) return;
+  const root = document.documentElement;
+  const light = s.theme === "light" || (s.theme === "system" && prefersLight.matches);
+  app.light = light;
+  root.dataset.theme = light ? "light" : "dark";
+  root.dataset.glass = s.glass ? "on" : "off";
+  root.dataset.motion = s.reduceMotion ? "off" : "on";
+  root.style.setProperty("--accent", ACCENTS[s.accent] ?? ACCENTS.jingga);
+  setLanguage(s.language);
+}
+
+export async function pollProgress() {
+  if (!app.player.current) return;
+  const p = await api.progress();
+  app.progress = { ...p, at: performance.now() };
+}
+
+/** Posisi saat ini, dihaluskan di antara dua kabar dari mesin. */
+export function livePosition(): number {
+  const { position, duration, at } = app.progress;
+  if (!app.player.playing || app.player.busy) return position;
+  const now = position + (performance.now() - at) / 1000;
+  return duration ? Math.min(now, duration) : now;
+}
+
+export function seek(to: number) {
+  app.progress = { ...app.progress, position: to, at: performance.now() };
+  void run(api.seek(to));
+}
+
+export async function start() {
+  prefersLight.addEventListener("change", applySettings);
+  addEventListener("popstate", (event) => {
+    const state = event.state as HistoryState | null;
+    if (!state) return;
+    app.menu = null;
+    app.view = state.view;
+    app.expanded = state.expanded && !!app.player.current;
+  });
+
+  let playing: number | undefined;
+  await Promise.all([
+    listen<PlayerState>("player", ({ payload }) => {
+      app.player = payload;
+      if (payload.current?.uid !== playing) {
+        playing = payload.current?.uid;
+        app.progress = { position: 0, duration: 0, at: performance.now() };
+      }
+      void pollProgress();
+    }),
+    listen<QueueState>("queue", ({ payload }) => {
+      app.queue = payload;
+    }),
+    listen<[Failure, string]>("player-error", ({ payload: [error, title] }) => {
+      toast(`${title}: ${describe(error)}`);
+    }),
+  ]);
+
+  [app.info, app.settings, app.player, app.queue] = await Promise.all([
+    api.info(),
+    api.settings(),
+    api.state(),
+    api.queue(),
+  ]);
+  playing = app.player.current?.uid;
+  applySettings();
+  if (innerWidth > 820) app.panel = "lyrics";
+  if (!app.info.online) app.view = { name: "library" };
+  record(true);
+  await Promise.all([refreshLibrary(), pollProgress()]);
+  setInterval(() => {
+    if (!document.hidden && app.player.playing) void pollProgress();
+  }, 1000);
+  app.ready = true;
+}

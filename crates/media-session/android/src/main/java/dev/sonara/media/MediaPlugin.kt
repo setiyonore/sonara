@@ -1,0 +1,104 @@
+package dev.sonara.media
+
+import android.Manifest
+import android.app.Activity
+import android.os.Build
+import android.webkit.WebView
+import app.tauri.PermissionState
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+
+@InvokeArg
+class ListenArgs {
+    lateinit var handler: Channel
+}
+
+@InvokeArg
+class UpdateArgs {
+    var active: Boolean = false
+    var playing: Boolean = false
+    var title: String = ""
+    var artist: String = ""
+    var album: String = ""
+    var artwork: String? = null
+    var position: Double = 0.0
+    var duration: Double = 0.0
+}
+
+@TauriPlugin(
+    permissions = [
+        Permission(strings = [Manifest.permission.READ_MEDIA_AUDIO], alias = "audio"),
+        Permission(strings = [Manifest.permission.READ_EXTERNAL_STORAGE], alias = "storage"),
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+    ]
+)
+class MediaPlugin(private val activity: Activity) : Plugin(activity) {
+    private val audioAlias =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "audio" else "storage"
+    private var askedNotifications = false
+
+    override fun load(webView: WebView) {
+        super.load(webView)
+        PlaybackCenter.attach(activity.applicationContext)
+    }
+
+    @Command
+    fun listen(invoke: Invoke) {
+        val handler = invoke.parseArgs(ListenArgs::class.java).handler
+        PlaybackCenter.onAction = { action, position ->
+            val data = JSObject()
+            data.put("action", action)
+            if (position != null) data.put("position", position)
+            handler.send(data)
+        }
+        invoke.resolve()
+    }
+
+    @Command
+    fun update(invoke: Invoke) {
+        val args = invoke.parseArgs(UpdateArgs::class.java)
+        activity.runOnUiThread { PlaybackCenter.update(args) }
+        // Izin notifikasi baru diminta saat pertama kali ada yang diputar.
+        if (args.playing && !askedNotifications &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            getPermissionState("notifications") != PermissionState.GRANTED
+        ) {
+            askedNotifications = true
+            requestPermissionForAlias("notifications", invoke, "notificationsAnswered")
+            return
+        }
+        invoke.resolve()
+    }
+
+    @PermissionCallback
+    fun notificationsAnswered(invoke: Invoke) {
+        invoke.resolve()
+    }
+
+    @Command
+    fun requestAudioAccess(invoke: Invoke) {
+        if (getPermissionState(audioAlias) == PermissionState.GRANTED) {
+            answer(invoke, true)
+        } else {
+            requestPermissionForAlias(audioAlias, invoke, "audioAnswered")
+        }
+    }
+
+    @PermissionCallback
+    fun audioAnswered(invoke: Invoke) {
+        answer(invoke, getPermissionState(audioAlias) == PermissionState.GRANTED)
+    }
+
+    private fun answer(invoke: Invoke, granted: Boolean) {
+        val data = JSObject()
+        data.put("granted", granted)
+        invoke.resolve(data)
+    }
+}

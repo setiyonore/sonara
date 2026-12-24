@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="snd_channel">Pemutar</string>
+    <string name="snd_play">Putar</string>
+    <string name="snd_pause">Jeda</string>
+    <string name="snd_next">Berikutnya</string>
+    <string name="snd_previous">Sebelumnya</string>
+</resources>

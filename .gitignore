@@ -1,0 +1,13 @@
+/target
+/node_modules
+/dist
+/dist-android
+/dist-windows
+/src-tauri/gen/schemas
+/crates/media-session/permissions
+*.keystore
+*.jks
+keystore.properties
+.env*
+/src-tauri/gen/android/app/src/main/assets/LICENSE
+/src-tauri/gen/android/app/src/main/assets/THIRD-PARTY-LICENSES.html

@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/audio", "crates/media-session", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+sonara-core = { path = "crates/core", default-features = false }
+sonara-audio = { path = "crates/audio" }
+tauri-plugin-media-session = { path = "crates/media-session" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+log = "0.4"
+tauri = { version = "2.13", default-features = false }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+# Hanya crate dekode & DSP audio yang perlu optimasi saat dev agar pemutaran
+# tetap mulus tanpa membebani kompilasi ratusan crate Tauri/GTK/Tokio.
+[profile.dev.package.symphonia-core]
+opt-level = 2
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 2
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 2
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 2
+[profile.dev.package.symphonia-codec-alac]
+opt-level = 2
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 2
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 2
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 2
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 2
+[profile.dev.package.symphonia-format-riff]
+opt-level = 2
+[profile.dev.package.rubato]
+opt-level = 2
+[profile.dev.package.rustfft]
+opt-level = 2
+[profile.dev.package.realfft]
+opt-level = 2
+[profile.dev.package.transpose]
+opt-level = 2
+[profile.dev.package.audio-codec-algorithms]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Profil release cepat untuk uji coba lokal tanpa LTO:
+#   cargo build --profile release-fast -p sonara --bin sonara
+[profile.release-fast]
+inherits = "release"
+lto = false
+opt-level = 2

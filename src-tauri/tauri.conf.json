@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sonara",
+  "version": "../package.json",
+  "identifier": "dev.sonara.player",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sonara",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 380,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: https: art: http://art.localhost; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "nsis"],
+    "category": "Music",
+    "shortDescription": "Pemutar musik lintas platform",
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
+    "copyright": "Kontributor Sonara",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": { "../LICENSE": "LICENSE", "../THIRD-PARTY-LICENSES.html": "THIRD-PARTY-LICENSES.html" },
+    "linux": {
+      "deb": { "depends": ["libasound2"] },
+      "rpm": { "depends": ["alsa-lib"] }
+    },
+    "android": { "minSdkVersion": 26 }
+  }
+}
