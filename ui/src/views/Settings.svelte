@@ -15,6 +15,21 @@
   const u = $derived(app.update);
   const updatePct = $derived(u.total && u.total > 0 ? Math.min(100, Math.round((u.downloaded / u.total) * 100)) : null);
   const bands = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+  const eqPresets: { id: string; label: Key; gains: number[] }[] = [
+    { id: "flat", label: "eqFlat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    { id: "bass", label: "eqBass", gains: [6, 5, 4, 2, 0, 0, 0, 0, 1, 1] },
+    { id: "pop", label: "eqPop", gains: [-1, 2, 4, 4, 2, 0, -1, 1, 2, 3] },
+    { id: "rock", label: "eqRock", gains: [4, 3, 1, -1, -2, 0, 2, 4, 5, 4] },
+    { id: "jazz", label: "eqJazz", gains: [3, 2, 1, 2, -1, -1, 0, 2, 3, 4] },
+    { id: "classical", label: "eqClassical", gains: [4, 3, 2, 0, -2, -2, 0, 3, 4, 5] },
+    { id: "vocal", label: "eqVocal", gains: [-2, -2, -1, 1, 4, 5, 4, 2, 0, -1] },
+    { id: "acoustic", label: "eqAcoustic", gains: [3, 2, 1, 1, 2, 1, 2, 3, 2, 1] },
+    { id: "electronic", label: "eqElectronic", gains: [5, 4, 1, 0, -2, 1, 2, 3, 4, 5] },
+    { id: "night", label: "eqLateNight", gains: [-3, -2, 0, 2, 2, 1, 0, -1, -2, -3] },
+  ];
+  const activePreset = $derived(
+    eqPresets.find((p) => p.gains.every((g, i) => Math.round(s.eqGains[i] ?? 0) === g))?.id ?? "custom",
+  );
   const themes: ["system" | "dark" | "light", Key][] = [
     ["system", "themeSystem"],
     ["dark", "themeDark"],
@@ -91,6 +106,18 @@
     {#if app.info.online}{@render toggle("autoplay", "autoplayHint", s.autoplay, (autoplay) => updateSettings({ autoplay }))}{/if}
     {@render toggle("equalizer", null, s.eqEnabled, (eqEnabled) => updateSettings({ eqEnabled }))}
     {#if s.eqEnabled}
+      <div class="presets-bar" role="group" aria-label={t("eqPresets")}>
+        {#each eqPresets as preset (preset.id)}
+          <button
+            class={["preset", { lens: activePreset === preset.id, active: activePreset === preset.id }]}
+            aria-pressed={activePreset === preset.id}
+            onclick={() => updateSettings({ eqGains: [...preset.gains] })}
+          >{t(preset.label)}</button>
+        {/each}
+        {#if activePreset === "custom"}
+          <span class="preset lens active custom-tag">{t("eqCustom")}</span>
+        {/if}
+      </div>
       <div class="eq">
         {#each bands as band, i}
           <label>
@@ -101,7 +128,9 @@
           </label>
         {/each}
       </div>
-      <div class="row end"><button class="btn" onclick={() => updateSettings({ eqGains: Array(10).fill(0) })}>{t("resetEq")}</button></div>
+      <div class="row end">
+        <button class="btn" disabled={activePreset === "flat"} onclick={() => updateSettings({ eqGains: Array(10).fill(0) })}>{t("resetEq")}</button>
+      </div>
     {/if}
   </div>
 
@@ -287,12 +316,49 @@
     align-items: center;
     text-align: right;
   }
+  .presets-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 14px 20px 6px;
+    border-top: 1px solid var(--line);
+  }
+  .preset {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 99px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--dim);
+    background: var(--hover);
+    box-shadow: inset 0 0 0 0.75px var(--line);
+    transition: transform 0.24s var(--spring), background 0.16s var(--ease), color 0.16s var(--ease);
+  }
+  .preset:hover {
+    color: var(--text);
+    filter: brightness(1.06);
+  }
+  .preset:active {
+    transform: scale(0.95);
+  }
+  .preset.active {
+    color: var(--text);
+    font-weight: 700;
+    background: var(--lens);
+    box-shadow: var(--lens-edge);
+  }
+  .custom-tag {
+    cursor: default;
+  }
   .eq {
     display: grid;
     grid-template-columns: repeat(10, 1fr);
-    padding: 16px 12px;
+    padding: 14px 12px 16px;
     font-size: 12.5px;
     text-align: center;
+    border-top: 0;
   }
   .eq label {
     display: grid;

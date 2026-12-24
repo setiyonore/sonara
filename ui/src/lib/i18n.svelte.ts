@@ -130,6 +130,18 @@ const id = {
   updateDownloadedTo: "Tersimpan di {p}",
   openRelease: "Catatan rilis",
   currentVersion: "Versi saat ini",
+  eqPresets: "Preset equalizer",
+  eqCustom: "Kustom",
+  eqFlat: "Datar",
+  eqBass: "Bass Boost",
+  eqPop: "Pop",
+  eqRock: "Rock",
+  eqJazz: "Jazz",
+  eqClassical: "Klasik",
+  eqVocal: "Vokal",
+  eqAcoustic: "Akustik",
+  eqElectronic: "Elektronik",
+  eqLateNight: "Malam",
 };
 
 const en: typeof id = {
@@ -264,6 +276,18 @@ const en: typeof id = {
   updateDownloadedTo: "Saved to {p}",
   openRelease: "Release notes",
   currentVersion: "Current version",
+  eqPresets: "Equalizer presets",
+  eqCustom: "Custom",
+  eqFlat: "Flat",
+  eqBass: "Bass Boost",
+  eqPop: "Pop",
+  eqRock: "Rock",
+  eqJazz: "Jazz",
+  eqClassical: "Classical",
+  eqVocal: "Vocal",
+  eqAcoustic: "Acoustic",
+  eqElectronic: "Electronic",
+  eqLateNight: "Late Night",
 };
 
 export type Key = keyof typeof id;

@@ -71,21 +71,30 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
 
   rilis:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, android]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [periksa, desktop, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
           path: artifacts
-      - name: Terbitkan rilis GitHub
+      - name: Buat tag dan terbitkan rilis GitHub otomatis
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mapfile -t files < <(find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.exe' -o -name '*.msi' -o -name '*.apk' \))
-          gh release create "${GITHUB_REF_NAME}" "${files[@]}" \
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}"
+          if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Rilis ${tag} sudah ada, dilewati."
+            exit 0
+          fi
+          mapfile -t files < <(find artifacts -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.exe' -o -name '*.msi' -o -name '*.apk' \) | sort)
+          ls -lh "${files[@]}"
+          gh release create "$tag" "${files[@]}" \
             --repo "${{ github.repository }}" \
-            --title "Sonara ${GITHUB_REF_NAME}" \
+            --target "${{ github.sha }}" \
+            --title "Sonara ${tag}" \
             --generate-notes
