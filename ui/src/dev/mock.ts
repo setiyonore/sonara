@@ -38,7 +38,7 @@ const singers = ["Rana Senja", "Kala Hujan", "Tepi Kota", "Nada Rima", "Orkes Pa
 
 const settings: Settings = {
   theme: "dark", accent: "jingga", glass: true, reduceMotion: false, language: "id", region: "ID", crossfade: 4, normalize: true,
-  autoplay: true, eqEnabled: true, eqGains: [4, 3, 1, 0, -1, 0, 1, 2, 3, 3], volume: 0.8, musicDirs: ["/home/contoh/Musik"],
+  autoplay: true, eqEnabled: true, eqGains: [4, 3, 1, 0, -1, 0, 1, 2, 3, 3], volume: 0.8, musicDirs: ["/home/contoh/Musik"], checkUpdates: true,
 };
 const library: Library = {
   liked: songs.slice(0, 7), playlists: [{ id: 1, name: "Pagi", count: 5, artwork: art(1) }, { id: 2, name: "Perjalanan jauh", count: 8, artwork: art(5) }],
@@ -93,6 +93,36 @@ export function install() {
       case "set_shuffle": player.shuffle = a.on; push(); return;
       case "set_repeat": player.repeat = a.mode; push(); return;
       case "set_sleep": player.sleep = a.minutes; push(); return;
+      case "check_update":
+        return {
+          current: "0.1.0",
+          version: "0.2.0",
+          notes: "• Tampilan Apple Liquid Glass baru\n• PlayerBar 3-zona ala Spotify\n• Pembaruan otomatis langsung di aplikasi",
+          publishedAt: "2026-12-24T00:00:00Z",
+          releaseUrl: "https://github.com/setiyonore/sonara/releases/tag/v0.2.0",
+          assetName: "Sonara_0.2.0_amd64.AppImage",
+          assetUrl: "https://github.com/setiyonore/sonara/releases/download/v0.2.0/Sonara_0.2.0_amd64.AppImage",
+          assetSize: 21_400_000,
+          mode: "self",
+        };
+      case "install_update":
+        return new Promise((resolve) => {
+          const total = 21_400_000;
+          let step = 0;
+          const timer = setInterval(() => {
+            step += 1;
+            const downloaded = Math.min(total, Math.round((total * step) / 6));
+            emit("update-progress", { downloaded, total, stage: step < 6 ? "downloading" : "installing" });
+            if (step >= 6) {
+              clearInterval(timer);
+              emit("update-progress", { downloaded: total, total, stage: "ready" });
+              resolve({ action: "restart", path: "/home/contoh/Sonara.AppImage" });
+            }
+          }, 220);
+        });
+      case "restart_app":
+      case "open_url":
+        return null;
       default: return null;
     }
   });

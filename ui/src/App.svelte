@@ -17,6 +17,7 @@
   import Scene from "./components/Scene.svelte";
   import SearchField from "./components/SearchField.svelte";
   import TrackMenu from "./components/TrackMenu.svelte";
+  import UpdateBanner from "./components/UpdateBanner.svelte";
   import { api } from "./lib/api";
   import { t } from "./lib/i18n.svelte";
   import { app, back, forward, go, livePosition, run, seek, start } from "./lib/store.svelte";
@@ -147,6 +148,7 @@
   {#if app.expanded}<NowPlaying />{/if}
   {#if app.menu}<TrackMenu />{/if}
   {#if naming}<NameDialog onclose={() => (naming = false)} />{/if}
+  <UpdateBanner />
 {/if}
 
 <div class="toasts" role="status" aria-live="polite">

@@ -4,6 +4,7 @@ mod media;
 mod player;
 mod settings;
 mod sources;
+mod updater;
 
 use std::sync::{Arc, Mutex};
 
@@ -144,6 +145,10 @@ pub fn run() {
             commands::pick_folder,
             commands::get_settings,
             commands::save_settings,
+            commands::check_update,
+            commands::install_update,
+            commands::restart_app,
+            commands::open_url,
         ])
         .build(tauri::generate_context!())
         .expect("aplikasi gagal dibangun")

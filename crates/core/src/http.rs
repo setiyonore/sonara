@@ -1,4 +1,6 @@
-use std::io::{self, Read, Seek, SeekFrom};
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -83,6 +85,81 @@ impl Http {
         }
         let mut res = req.send_json(body)?;
         Ok(res.body_mut().with_config().limit(20 << 20).read_json()?)
+    }
+
+    /// Mengunduh berkas besar secara streaming ke `dest` (lewat berkas `.part`
+    /// sementara lalu dipindah atomis). Memanggil `on_progress(terunduh, total)`.
+    pub fn download(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        dest: &Path,
+        mut on_progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<u64> {
+        if !url.starts_with("https://") {
+            return Err(Error::Network("tautan unduhan harus memakai HTTPS".into()));
+        }
+        #[allow(deprecated)]
+        let crypto = Arc::new(rustls::crypto::ring::default_provider());
+        let tls = TlsConfig::builder()
+            .root_certs(RootCerts::WebPki)
+            .unversioned_rustls_crypto_provider(crypto)
+            .build();
+        let agent = Agent::config_builder()
+            .tls_config(tls)
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .build()
+            .new_agent();
+
+        let mut req = agent.get(url);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let mut res = req.call()?;
+        let total = res
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok());
+
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut part = dest.as_os_str().to_os_string();
+        part.push(".part");
+        let part_path = std::path::PathBuf::from(part);
+
+        let result = (|| -> Result<u64> {
+            let mut file = File::create(&part_path)?;
+            let mut reader = res.body_mut().as_reader();
+            let mut buf = [0u8; 64 * 1024];
+            let mut written = 0u64;
+            let mut last_report = 0u64;
+            on_progress(0, total);
+            loop {
+                let n = reader.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                file.write_all(&buf[..n])?;
+                written += n as u64;
+                if written - last_report >= 128 * 1024 {
+                    last_report = written;
+                    on_progress(written, total);
+                }
+            }
+            file.flush()?;
+            drop(file);
+            on_progress(written, total);
+            fs::rename(&part_path, dest)?;
+            Ok(written)
+        })();
+
+        if result.is_err() {
+            let _ = fs::remove_file(&part_path);
+        }
+        result
     }
 
     fn get_range(&self, url: &str, agent: &str, from: u64, to: u64) -> Result<Vec<u8>> {

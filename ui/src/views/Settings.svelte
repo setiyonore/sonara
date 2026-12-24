@@ -1,12 +1,19 @@
 <script lang="ts">
+  import Download from "@lucide/svelte/icons/download";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
   import Folder from "@lucide/svelte/icons/folder";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import X from "@lucide/svelte/icons/x";
-  import { api } from "../lib/api";
+  import { api, formatBytes } from "../lib/api";
   import { type Key, t } from "../lib/i18n.svelte";
   import PageTitle from "../components/PageTitle.svelte";
-  import { ACCENTS, app, refreshLibrary, run, toast, updateSettings } from "../lib/store.svelte";
+  import { ACCENTS, app, checkUpdates, installUpdate, openExternal, refreshLibrary, restartApp, run, toast, updateSettings } from "../lib/store.svelte";
 
   const s = $derived(app.settings!);
+  const u = $derived(app.update);
+  const updatePct = $derived(u.total && u.total > 0 ? Math.min(100, Math.round((u.downloaded / u.total) * 100)) : null);
   const bands = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
   const themes: ["system" | "dark" | "light", Key][] = [
     ["system", "themeSystem"],
@@ -114,6 +121,49 @@
 
   <h2>{t("privacy")}</h2>
   <div class="group pane"><div class="row"><span>{t("clearHistory")}</span><button class="btn" onclick={clearHistory}>{t("delete")}</button></div></div>
+
+  <h2>{t("updates")}</h2>
+  <div class="group pane">
+    {@render toggle("autoUpdate", "autoUpdateHint", s.checkUpdates, (checkUpdates) => updateSettings({ checkUpdates }))}
+    <div class="row">
+      <span>
+        {t("currentVersion")}: <b class="num">v{app.info.version}</b>
+        {#if u.status === "upToDate"}<small class="dim">{t("upToDate")}</small>
+        {:else if u.status === "available" && u.info}<small class="accent-note">{t("updateAvailable")}: v{u.info.version}</small>
+        {:else if u.status === "downloading"}<small class="dim">{t("updateDownloading")}{#if updatePct !== null} {updatePct}%{/if}{#if u.downloaded > 0} ({formatBytes(u.downloaded)}{#if u.total} / {formatBytes(u.total)}{/if}){/if}</small>
+        {:else if u.status === "installing"}<small class="dim">{t("updateInstalling")}</small>
+        {:else if u.status === "restart"}<small class="accent-note">{t("updateReadyRestart")}</small>
+        {:else if u.status === "installer"}<small class="dim">{t("updateInstallerOpened")}</small>
+        {:else if u.status === "downloaded"}<small class="dim">{t("updateDownloadedTo", { p: u.path ?? "" })}</small>
+        {:else if u.status === "error" && u.error}<small class="dim">{u.error}</small>{/if}
+      </span>
+      <div class="update-actions">
+        {#if u.status === "restart"}
+          <button class="btn primary" onclick={restartApp}><RotateCw size={16} />{t("restartNow")}</button>
+        {:else if u.info && (u.status === "available" || u.status === "error")}
+          <button class="btn primary" onclick={installUpdate}>
+            <Download size={16} />{u.info.mode === "browser" ? t("updateDownload") : t("updateNow")}
+          </button>
+          <button class="icon" aria-label={t("openRelease")} title={t("openRelease")} onclick={() => openExternal(u.info!.releaseUrl)}>
+            <ExternalLink size={17} />
+          </button>
+        {:else}
+          <button class="btn" onclick={() => checkUpdates(false)} disabled={u.status === "checking" || u.status === "downloading" || u.status === "installing"}>
+            {#if u.status === "checking" || u.status === "downloading" || u.status === "installing"}
+              <LoaderCircle size={16} class="spin" />{t("checkingUpdates")}
+            {:else}
+              <RefreshCw size={16} />{t("checkUpdates")}
+            {/if}
+          </button>
+        {/if}
+      </div>
+    </div>
+    {#if u.status === "downloading" || u.status === "installing"}
+      <div class="row progress-row">
+        <div class="meter"><span class="fill" style:width="{updatePct ?? 35}%"></span></div>
+      </div>
+    {/if}
+  </div>
 
   <h2>{t("about")}</h2>
   <p class="dim about">{t("aboutText", { v: app.info.version })}</p>
@@ -263,5 +313,33 @@
   }
   .about {
     max-width: 62ch;
+  }
+  .accent-note {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .update-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .progress-row {
+    min-height: 0;
+    padding-top: 0;
+    border-top: 0 !important;
+  }
+  .meter {
+    width: 100%;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .fill {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent-text);
+    transition: width 0.2s var(--ease);
   }
 </style>

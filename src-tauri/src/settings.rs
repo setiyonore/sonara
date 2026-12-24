@@ -21,6 +21,8 @@ pub struct Settings {
     pub eq_gains: [f32; 10],
     pub volume: f32,
     pub music_dirs: Vec<String>,
+    /// Memeriksa pembaruan rilis GitHub secara otomatis saat aplikasi dibuka.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -39,6 +41,7 @@ impl Default for Settings {
             eq_gains: [0.0; 10],
             volume: 1.0,
             music_dirs: vec![],
+            check_updates: true,
         }
     }
 }

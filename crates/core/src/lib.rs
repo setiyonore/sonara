@@ -6,6 +6,7 @@ pub mod local;
 pub mod lyrics;
 pub mod model;
 pub mod queue;
+pub mod updater;
 #[cfg(feature = "youtube")]
 pub mod ytmusic;
 

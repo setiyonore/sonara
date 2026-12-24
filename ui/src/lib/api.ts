@@ -111,6 +111,30 @@ export interface Settings {
   eqGains: number[];
   volume: number;
   musicDirs: string[];
+  checkUpdates: boolean;
+}
+
+export interface UpdateInfo {
+  current: string;
+  version: string;
+  notes: string;
+  publishedAt: string | null;
+  releaseUrl: string;
+  assetName: string | null;
+  assetUrl: string | null;
+  assetSize: number | null;
+  mode: "self" | "installer" | "browser";
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
+  stage: "downloading" | "installing" | "ready";
+}
+
+export interface InstallOutcome {
+  action: "restart" | "installer" | "downloaded" | "browser";
+  path: string | null;
 }
 
 export interface AppInfo {
@@ -170,6 +194,11 @@ export const api = {
 
   settings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke("save_settings", { settings }),
+
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  installUpdate: (info: UpdateInfo) => invoke<InstallOutcome>("install_update", { info }),
+  restartApp: () => invoke("restart_app"),
+  openUrl: (url: string) => invoke("open_url", { url }),
 };
 
 /** Sampul lokal dilayani lewat skema `art`, sisanya alamat web biasa. */
@@ -186,4 +215,10 @@ export function clock(seconds: number): string {
   const m = Math.floor(s / 60) % 60;
   const tail = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${tail}` : `${m}:${tail}`;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

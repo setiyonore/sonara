@@ -10,12 +10,14 @@ use sonara_core::local;
 use sonara_core::lyrics::{self, Lyrics};
 use sonara_core::model::{Card, Source, Track};
 use sonara_core::queue::Repeat;
+use sonara_core::updater::UpdateInfo;
 use tauri::{AppHandle, State};
 
 use crate::error::{Failure, Reply};
 use crate::player::{Player, PlayerState, Progress, QueueState};
 use crate::settings::Settings;
 use crate::sources::Sources;
+use crate::updater::{self, InstallOutcome};
 
 #[derive(Clone)]
 pub struct Shared {
@@ -410,4 +412,33 @@ pub async fn save_settings(app: App<'_>, mut settings: Settings) -> Reply<()> {
         Ok(())
     })
     .await
+}
+
+// Pembaruan aplikasi
+
+#[tauri::command]
+pub async fn check_update(app: App<'_>) -> Reply<Option<UpdateInfo>> {
+    work(&app, |a| updater::check(&a.sources.http)).await
+}
+
+#[tauri::command]
+pub async fn install_update(
+    handle: AppHandle,
+    app: App<'_>,
+    info: UpdateInfo,
+) -> Reply<InstallOutcome> {
+    work(&app, move |a| {
+        updater::install(&handle, &a.sources.http, &info)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn restart_app(handle: AppHandle) -> Reply<()> {
+    updater::restart(&handle)
+}
+
+#[tauri::command]
+pub fn open_url(url: String) -> Reply<()> {
+    updater::open_external(&url)
 }

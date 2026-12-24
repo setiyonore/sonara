@@ -9,6 +9,8 @@ import {
   type QueueState,
   type Settings,
   type Track,
+  type UpdateInfo,
+  type UpdateProgress,
   trackKey,
 } from "./api";
 import { describe, setLanguage, t } from "./i18n.svelte";
@@ -59,6 +61,15 @@ export const app = $state({
   panel: "none" as "none" | "lyrics" | "queue",
   menu: null as { track: Track; x: number; y: number; playlist?: number } | null,
   toast: null as { text: string; id: number } | null,
+  update: {
+    status: "idle" as "idle" | "checking" | "available" | "upToDate" | "downloading" | "installing" | "restart" | "installer" | "downloaded" | "error",
+    info: null as UpdateInfo | null,
+    downloaded: 0,
+    total: null as number | null,
+    path: null as string | null,
+    error: null as string | null,
+    dismissed: false,
+  },
 });
 
 // Navigasi memakai riwayat peramban supaya tombol kembali Android ikut bekerja.
@@ -189,6 +200,98 @@ export function seek(to: number) {
   void run(api.seek(to));
 }
 
+const DISMISSED_KEY = "sonara.dismissedUpdate";
+
+function readDismissed(): string | null {
+  try {
+    return localStorage.getItem(DISMISSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function dismissUpdate() {
+  app.update.dismissed = true;
+  if (app.update.info) {
+    try {
+      localStorage.setItem(DISMISSED_KEY, app.update.info.version);
+    } catch {
+      // Abaikan bila penyimpanan peramban tidak tersedia.
+    }
+  }
+}
+
+export async function checkUpdates(silent = false) {
+  if (app.update.status === "checking" || app.update.status === "downloading" || app.update.status === "installing") {
+    return;
+  }
+  app.update.status = "checking";
+  app.update.error = null;
+  try {
+    const info = await api.checkUpdate();
+    if (info) {
+      app.update.info = info;
+      app.update.status = "available";
+      app.update.dismissed = silent && readDismissed() === info.version;
+    } else {
+      app.update.info = null;
+      app.update.status = silent ? "idle" : "upToDate";
+    }
+  } catch (error) {
+    if (silent) {
+      app.update.status = "idle";
+    } else {
+      app.update.status = "error";
+      app.update.error = describe(error);
+    }
+  }
+}
+
+export async function installUpdate() {
+  const info = app.update.info;
+  if (!info || app.update.status === "downloading" || app.update.status === "installing") return;
+  if (info.mode === "browser" || !info.assetUrl) {
+    await openExternal(info.assetUrl ?? info.releaseUrl);
+    return;
+  }
+  app.update.dismissed = false;
+  app.update.status = "downloading";
+  app.update.downloaded = 0;
+  app.update.total = info.assetSize;
+  app.update.error = null;
+  try {
+    const outcome = await api.installUpdate($state.snapshot(info) as UpdateInfo);
+    app.update.path = outcome.path;
+    if (outcome.action === "restart") {
+      app.update.status = "restart";
+    } else if (outcome.action === "installer") {
+      app.update.status = "installer";
+      toast(t("updateInstallerOpened"));
+    } else if (outcome.action === "downloaded") {
+      app.update.status = "downloaded";
+      if (outcome.path) toast(t("updateDownloadedTo", { p: outcome.path }));
+    } else {
+      app.update.status = "available";
+    }
+  } catch (error) {
+    app.update.status = "error";
+    app.update.error = describe(error);
+    toast(app.update.error);
+  }
+}
+
+export async function restartApp() {
+  await run(api.restartApp());
+}
+
+export async function openExternal(url: string) {
+  if (app.info.mobile) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  await run(api.openUrl(url));
+}
+
 export async function start() {
   prefersLight.addEventListener("change", applySettings);
   addEventListener("popstate", (event) => {
@@ -215,6 +318,13 @@ export async function start() {
     listen<[Failure, string]>("player-error", ({ payload: [error, title] }) => {
       toast(`${title}: ${describe(error)}`);
     }),
+    listen<UpdateProgress>("update-progress", ({ payload }) => {
+      app.update.downloaded = payload.downloaded;
+      app.update.total = payload.total;
+      if (payload.stage === "downloading" || payload.stage === "installing") {
+        app.update.status = payload.stage;
+      }
+    }),
   ]);
 
   [app.info, app.settings, app.player, app.queue] = await Promise.all([
@@ -233,4 +343,7 @@ export async function start() {
     if (!document.hidden && app.player.playing) void pollProgress();
   }, 1000);
   app.ready = true;
+  if (app.settings?.checkUpdates) {
+    setTimeout(() => void checkUpdates(true), 2500);
+  }
 }
