@@ -142,6 +142,10 @@ const id = {
   eqAcoustic: "Akustik",
   eqElectronic: "Elektronik",
   eqLateNight: "Malam",
+  radioStarted: "Radio dimulai • {n} lagu serupa ditambahkan.",
+  radioEmpty: "Lagu serupa belum ditemukan.",
+  radioButton: "Radio",
+  radioLoading: "Memuat radio…",
 };
 
 const en: typeof id = {
@@ -288,6 +292,10 @@ const en: typeof id = {
   eqAcoustic: "Acoustic",
   eqElectronic: "Electronic",
   eqLateNight: "Late Night",
+  radioStarted: "Radio started • {n} similar songs added.",
+  radioEmpty: "No similar songs found.",
+  radioButton: "Radio",
+  radioLoading: "Loading radio…",
 };
 
 export type Key = keyof typeof id;

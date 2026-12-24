@@ -1,11 +1,14 @@
 <script lang="ts">
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Radio from "@lucide/svelte/icons/radio";
   import X from "@lucide/svelte/icons/x";
   import { api, artistLine } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
-  import { app, run } from "../lib/store.svelte";
+  import { app, run, startRadio } from "../lib/store.svelte";
   import Cover from "./Cover.svelte";
 
+  const current = $derived(app.player.current?.track);
   const upcoming = $derived(app.queue.entries.slice(app.queue.position + 1));
   let list = $state<HTMLElement>();
   let drag = $state<{ uid: number; from: number; to: number } | null>(null);
@@ -41,7 +44,14 @@
 <div class="queue">
   <header>
     <h2>{t("upNext")}</h2>
-    {#if upcoming.length}<button class="btn" onclick={() => run(api.queueClear())}>{t("clearQueue")}</button>{/if}
+    <div class="head-actions">
+      {#if current && current.source === "youtube"}
+        <button class="btn" disabled={app.radioBusy} onclick={() => startRadio(current)}>
+          {#if app.radioBusy}<LoaderCircle size={15} class="spin" />{t("radioLoading")}{:else}<Radio size={15} />{t("radioButton")}{/if}
+        </button>
+      {/if}
+      {#if upcoming.length}<button class="btn" onclick={() => run(api.queueClear())}>{t("clearQueue")}</button>{/if}
+    </div>
   </header>
   <div class="scroll">
     <div bind:this={list}>
@@ -61,7 +71,14 @@
             onkeydown={(e) => nudge(e, entry.uid, i)}><GripVertical size={17} /></button>
         </div>
       {:else}
-        <p class="none">{t("queueEmpty")}</p>
+        <div class="none-box">
+          <p class="none">{t("queueEmpty")}</p>
+          {#if current && current.source === "youtube"}
+            <button class="btn" disabled={app.radioBusy} onclick={() => startRadio(current)}>
+              {#if app.radioBusy}<LoaderCircle size={16} class="spin" />{t("radioLoading")}{:else}<Radio size={16} />{t("startRadio")}{/if}
+            </button>
+          {/if}
+        </div>
       {/each}
     </div>
   </div>
@@ -77,8 +94,20 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     min-height: 42px;
     padding: 0 6px 8px;
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .none-box {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding: 8px 6px;
   }
   .btn {
     min-height: 34px;

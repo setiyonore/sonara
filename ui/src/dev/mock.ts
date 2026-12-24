@@ -83,6 +83,20 @@ export function install() {
       case "playlist_tracks": return songs.slice(2, 8);
       case "toggle": base = position(); since = performance.now(); player.playing = !player.playing; push(); return;
       case "play": entries = a.tracks.map((x: Track, i: number) => ({ uid: Date.now() + i, track: x })); jump(a.start); return;
+      case "play_radio": {
+        const seed = a.track as Track;
+        const recs = songs.filter((x) => x.id !== seed.id).slice(0, 8);
+        const cur = entries[at]?.track;
+        if (cur && cur.id === seed.id) {
+          entries = [entries[at], ...recs.map((x, i) => ({ uid: Date.now() + i + 1, track: x }))];
+          at = 0;
+          push();
+        } else {
+          entries = [seed, ...recs].map((x, i) => ({ uid: Date.now() + i, track: x }));
+          jump(0);
+        }
+        return recs.length;
+      }
       case "skip": jump(at + 1); return;
       case "previous": jump(at - 1); return;
       case "queue_jump": jump(entries.findIndex((e) => e.uid === a.uid)); return;

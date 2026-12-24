@@ -1,7 +1,7 @@
 //! Penghubung antrean, sumber lagu, dan mesin audio.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -80,6 +80,7 @@ pub struct Player {
     /// belakangan dikenali dari angka ini lalu dibuang.
     request: AtomicU64,
     failures: AtomicU32,
+    radio_loading: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -113,6 +114,7 @@ impl Player {
             media: Mutex::new(None),
             request: AtomicU64::new(0),
             failures: AtomicU32::new(0),
+            radio_loading: AtomicBool::new(false),
         });
         player.apply_settings();
 
@@ -296,6 +298,7 @@ impl Player {
                 }
                 self.publish();
                 self.publish_queue();
+                self.maybe_top_up_radio();
             }
             Event::NeedNext { id } => {
                 let me = self.clone();
@@ -360,7 +363,9 @@ impl Player {
         };
         let Some(mut next) = peek() else { return };
         if next.is_none() && lock(&self.settings).autoplay {
-            self.extend_with_radio(playing);
+            if let Err(e) = self.extend_with_radio(playing) {
+                log::warn!("radio gagal dimuat: {}", e.message);
+            }
             next = peek().flatten();
         }
         let Some(next) = next else { return };
@@ -378,32 +383,75 @@ impl Player {
         }
     }
 
-    fn extend_with_radio(&self, seed: u64) {
+    fn extend_with_radio(&self, seed: u64) -> Reply<usize> {
         let Some(track) = lock(&self.session).queue.get(seed).map(|e| e.track.clone()) else {
-            return;
+            return Ok(0);
         };
         if track.source != Source::Youtube {
+            return Ok(0);
+        }
+        let tracks = self.sources.radio(&track.id)?;
+        let mut s = lock(&self.session);
+        // Pastikan antrean masih memuat lagu benihnya.
+        if s.queue.get(seed).is_none() {
+            return Ok(0);
+        }
+        let known: std::collections::HashSet<String> = s
+            .queue
+            .entries()
+            .iter()
+            .map(|e| e.track.id.clone())
+            .collect();
+        let fresh: Vec<Track> = tracks
+            .into_iter()
+            .filter(|t| !known.contains(&t.id))
+            .take(25)
+            .collect();
+        let added = fresh.len();
+        if added > 0 {
+            s.queue.append(fresh);
+            drop(s);
+            self.engine.clear_next();
+            self.publish_queue();
+        }
+        Ok(added)
+    }
+
+    /// Jika `autoplay` aktif dan sisa antrean menipis (<= 2 lagu), otomatis
+    /// tambah rekomendasi serupa di latar seperti YouTube Music / Spotify.
+    fn maybe_top_up_radio(self: &Arc<Self>) {
+        if !lock(&self.settings).autoplay {
             return;
         }
-        match self.sources.radio(&track.id) {
-            Ok(tracks) => {
-                let mut s = lock(&self.session);
-                let known: Vec<String> = s
-                    .queue
-                    .entries()
-                    .iter()
-                    .map(|e| e.track.id.clone())
-                    .collect();
-                s.queue.append(
-                    tracks
-                        .into_iter()
-                        .filter(|t| !known.contains(&t.id))
-                        .take(25),
-                );
-                drop(s);
-                self.publish_queue();
+        let seed = {
+            let s = lock(&self.session);
+            let entries = s.queue.entries();
+            if entries.is_empty() || s.queue.repeat != Repeat::Off {
+                return;
             }
-            Err(e) => log::warn!("radio gagal dimuat: {}", e.message),
+            let remaining = entries.len().saturating_sub(s.queue.position() + 1);
+            if remaining > 2 {
+                return;
+            }
+            entries
+                .last()
+                .filter(|e| e.track.source == Source::Youtube)
+                .map(|e| e.uid)
+        };
+        if let Some(seed) = seed
+            && self
+                .radio_loading
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            let me = self.clone();
+            spawn("sonara-radio-otomatis", move || {
+                let result = me.extend_with_radio(seed);
+                me.radio_loading.store(false, Ordering::Release);
+                if let Err(e) = result {
+                    log::warn!("radio otomatis gagal dimuat: {}", e.message);
+                }
+            });
         }
     }
 
@@ -415,22 +463,42 @@ impl Player {
         lock(&self.session).queue.replace(tracks, start);
         self.load_current(0.0);
         self.publish_queue();
+        self.maybe_top_up_radio();
     }
 
-    pub fn play_radio(self: &Arc<Self>, track: Track) {
-        let id = track.id.clone();
-        self.play(vec![track], 0);
-        let me = self.clone();
-        spawn("sonara-radio", move || {
-            let seed = lock(&me.session)
+    /// Memulai radio dari sebuah lagu dan mengembalikan jumlah lagu rekomendasi
+    /// yang berhasil ditambahkan. Bila lagu itu sudah sedang diputar, pemutaran
+    /// tidak diulang dari awal — cukup memperbarui daftar lagu berikutnya.
+    pub fn play_radio(self: &Arc<Self>, track: Track) -> Reply<usize> {
+        let same = {
+            let s = lock(&self.session);
+            s.queue
+                .current()
+                .filter(|e| e.track.source == track.source && e.track.id == track.id)
+                .map(|e| e.uid)
+        };
+        let seed = if let Some(uid) = same {
+            lock(&self.session).queue.clear_upcoming();
+            self.engine.clear_next();
+            self.publish_queue();
+            uid
+        } else {
+            let id = track.id.clone();
+            self.failures.store(0, Ordering::SeqCst);
+            lock(&self.session).queue.replace(vec![track], 0);
+            self.load_current(0.0);
+            self.publish_queue();
+            let Some(uid) = lock(&self.session)
                 .queue
                 .current()
                 .filter(|e| e.track.id == id)
-                .map(|e| e.uid);
-            if let Some(seed) = seed {
-                me.extend_with_radio(seed);
-            }
-        });
+                .map(|e| e.uid)
+            else {
+                return Ok(0);
+            };
+            uid
+        };
+        self.extend_with_radio(seed)
     }
 
     pub fn toggle(self: &Arc<Self>) {
@@ -465,7 +533,9 @@ impl Player {
         // Antrean habis: sambung dengan radio kalau diizinkan.
         let seed = lock(&self.session).queue.current().map(|e| e.uid);
         if let (Some(seed), true) = (seed, lock(&self.settings).autoplay) {
-            self.extend_with_radio(seed);
+            if let Err(e) = self.extend_with_radio(seed) {
+                log::warn!("radio gagal dimuat: {}", e.message);
+            }
             if lock(&self.session).queue.advance(false).is_some() {
                 self.load_current(0.0);
                 self.publish_queue();

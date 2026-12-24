@@ -144,14 +144,35 @@ impl YtMusic {
 
     /// Lagu serupa untuk melanjutkan antrean, tanpa lagu asalnya.
     pub fn radio(&self, video_id: &str) -> Result<Vec<Track>> {
-        let body = json!({
+        let mut tracks =
+            self.radio_playlist(video_id, &format!("RDAMVM{video_id}"), Some("wAEB"))?;
+        if tracks.is_empty() {
+            // Beberapa video musik memakai daftar mix standar `RD<id>`.
+            tracks = self.radio_playlist(video_id, &format!("RD{video_id}"), None)?;
+        }
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(video_id.to_string());
+        tracks.retain(|t| seen.insert(t.id.clone()));
+        Ok(tracks)
+    }
+
+    fn radio_playlist(
+        &self,
+        video_id: &str,
+        playlist_id: &str,
+        params: Option<&str>,
+    ) -> Result<Vec<Track>> {
+        let mut body = json!({
             "videoId": video_id,
-            "playlistId": format!("RDAMVM{video_id}"),
+            "playlistId": playlist_id,
+            "enablePersistentPlaylistPanel": true,
+            "tunerSettingValue": "AUTOMIX_SETTING_NORMAL",
             "isAudioOnly": true,
         });
-        let mut tracks = parse::queue(&self.call("next", body)?);
-        tracks.retain(|t| t.id != video_id);
-        Ok(tracks)
+        if let Some(p) = params {
+            body["params"] = p.into();
+        }
+        Ok(parse::queue(&self.call("next", body)?))
     }
 
     pub fn stream(&self, video_id: &str) -> Result<Stream> {

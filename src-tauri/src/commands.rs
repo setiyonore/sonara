@@ -158,8 +158,8 @@ pub fn play(app: App<'_>, tracks: Vec<Track>, start: usize) {
 }
 
 #[tauri::command]
-pub fn play_radio(app: App<'_>, track: Track) {
-    app.player.play_radio(track);
+pub async fn play_radio(app: App<'_>, track: Track) -> Reply<usize> {
+    work(&app, move |a| a.player.play_radio(track)).await
 }
 
 #[tauri::command]

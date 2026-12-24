@@ -10,7 +10,7 @@
   import X from "@lucide/svelte/icons/x";
   import { api, artistLine } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
-  import { addToPlaylist, app, enqueue, isLiked, openAlbum, openArtist, refreshLibrary, run, toggleLike } from "../lib/store.svelte";
+  import { addToPlaylist, app, enqueue, isLiked, openAlbum, openArtist, refreshLibrary, run, startRadio, toggleLike } from "../lib/store.svelte";
   import Cover from "./Cover.svelte";
 
   const menu = $derived(app.menu!);
@@ -74,7 +74,7 @@
     <button role="menuitem" onclick={() => act(() => enqueue([track], true))}><ListStart size={18} />{t("playNext")}</button>
     <button role="menuitem" onclick={() => act(() => enqueue([track], false))}><ListPlus size={18} />{t("addToQueue")}</button>
     {#if track.source === "youtube"}
-      <button role="menuitem" onclick={() => act(() => run(api.playRadio(track)))}><Radio size={18} />{t("startRadio")}</button>
+      <button role="menuitem" onclick={() => act(() => startRadio(track))}><Radio size={18} />{t("startRadio")}</button>
     {/if}
     <button role="menuitem" onclick={() => (picking = true)}><Plus size={18} />{t("addToPlaylist")}</button>
     <button role="menuitem" onclick={() => act(() => toggleLike(track))}>

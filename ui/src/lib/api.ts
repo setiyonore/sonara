@@ -164,7 +164,7 @@ export const api = {
   progress: () => invoke<Progress>("player_progress"),
   queue: () => invoke<QueueState>("player_queue"),
   play: (tracks: Track[], start = 0) => invoke("play", { tracks, start }),
-  playRadio: (track: Track) => invoke("play_radio", { track }),
+  playRadio: (track: Track) => invoke<number>("play_radio", { track }),
   enqueue: (tracks: Track[], next: boolean) => invoke("enqueue", { tracks, next }),
   toggle: () => invoke("toggle"),
   skip: () => invoke("skip"),

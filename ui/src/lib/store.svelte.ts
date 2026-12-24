@@ -61,6 +61,7 @@ export const app = $state({
   panel: "none" as "none" | "lyrics" | "queue",
   menu: null as { track: Track; x: number; y: number; playlist?: number } | null,
   toast: null as { text: string; id: number } | null,
+  radioBusy: false,
   update: {
     status: "idle" as "idle" | "checking" | "available" | "upToDate" | "downloading" | "installing" | "restart" | "installer" | "downloaded" | "error",
     info: null as UpdateInfo | null,
@@ -152,6 +153,19 @@ export async function addToPlaylist(id: number, track: Track) {
 
 export async function enqueue(tracks: Track[], next: boolean) {
   if ((await run(api.enqueue(tracks, next).then(() => true))) !== undefined) toast(t("queued"));
+}
+
+export async function startRadio(track: Track) {
+  if (app.radioBusy) return;
+  app.radioBusy = true;
+  try {
+    const added = await run(api.playRadio(track));
+    if (added !== undefined) {
+      toast(added > 0 ? t("radioStarted", { n: added }) : t("radioEmpty"));
+    }
+  } finally {
+    app.radioBusy = false;
+  }
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
