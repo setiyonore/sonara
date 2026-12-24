@@ -5,9 +5,11 @@
 
   /** Latar ambien dari sampul lagu yang sedang diputar.
    *
-   * Warna asli sampul dipertahankan dan diperkaya saturasinya supaya panel
-   * Liquid Glass di atasnya membiaskan pendaran warna yang hidup. */
-  let { src, light = false }: { src: string | null; light?: boolean } = $props();
+   * Pada layar utama (`full = false`), pendaran sampul dibatasi halus di bagian
+   * atas agar latar tetap kontras (OLED hitam / putih bersih) dan kapsul
+   * Liquid Glass di atas kartu terlihat jauh lebih bening & refraktif.
+   * Pada layar Now Playing (`full = true`), pendaran mengisi seluruh layar. */
+  let { src, light = false, full = false }: { src: string | null; light?: boolean; full?: boolean } = $props();
 
   const START = 10;
   const END = START * 32;
@@ -44,7 +46,6 @@
 
   function paint(target: HTMLCanvasElement) {
     if (!shown) return;
-    // Blur bertahap lewat downscale -> upscale berulang: sangat mulus dan ringan di GPU.
     let from: CanvasImageSource = shown.image;
     for (let size = START; size <= END; size *= 2) {
       const { canvas, c } = layer(size);
@@ -60,29 +61,22 @@
     };
 
     c.drawImage(from, 0, 0);
-    // Angkat kekayaan warna asli sampul agar refraksi Liquid Glass tampak berkilau.
     fill("saturation", shown.light ? 0.55 : 0.72, "hsl(0 100% 50%)");
 
     if (shown.light) {
-      // Mode terang: pastel jernih dengan warna sampul tetap terasa untuk dibiaskan kaca.
-      fill("screen", 0.48, "#dfe7f5");
-      const lift = c.createRadialGradient(END * 0.25, END * 0.15, 0, END * 0.5, END * 0.5, END * 0.9);
-      lift.addColorStop(0, "rgb(255 255 255 / 0.38)");
-      lift.addColorStop(1, "rgb(232 239 252 / 0.12)");
-      fill("source-over", 1, lift);
+      fill("screen", 0.52, "#e4ebf7");
     } else {
-      // Mode gelap: kontras gelap-terang organik supaya kaca tampak menangkap cahaya.
-      fill("multiply", 0.52, "#7e859c");
+      fill("multiply", 0.5, "#7e859c");
       const vignette = c.createRadialGradient(END * 0.45, END * 0.3, END * 0.08, END * 0.5, END * 0.5, END * 0.85);
       vignette.addColorStop(0, "rgb(255 255 255 / 0.08)");
-      vignette.addColorStop(1, "rgb(4 6 14 / 0.62)");
+      vignette.addColorStop(1, "rgb(0 0 0 / 0.65)");
       fill("source-over", 1, vignette);
     }
   }
 </script>
 
-<div class="scene" aria-hidden="true">
-  <div class="orbs"></div>
+<div class={["scene", { full }]} aria-hidden="true">
+  {#if full}<div class="orbs"></div>{/if}
   {#if app.settings?.glass && shown}
     {#key shown}
       <canvas width={END} height={END} {@attach paint} transition:fade={{ duration: app.settings.reduceMotion ? 0 : 750 }}></canvas>
@@ -112,6 +106,15 @@
     width: 112%;
     height: 112%;
     object-fit: cover;
+  }
+  /* Di layar utama: pendaran sampul lembut hanya di bagian atas, lalu lebur ke OLED hitam / putih bersih. */
+  .scene:not(.full) canvas {
+    height: 62%;
+    opacity: 0.42;
+    mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 58%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 58%, transparent 100%);
+  }
+  .scene.full canvas {
     animation: breathe 26s ease-in-out infinite alternate;
   }
   .scene::after {
@@ -132,10 +135,9 @@
     }
   }
   @media (max-width: 820px) {
-    /* Hentikan animasi latar penuh di ponsel agar WebView tidak merender ulang blur 60fps. */
     .orbs,
     canvas {
-      animation: none;
+      animation: none !important;
       will-change: auto;
     }
   }

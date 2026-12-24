@@ -14,6 +14,11 @@ struct Listen {
     handler: Channel,
 }
 
+#[derive(Serialize)]
+struct OpenUrl<'a> {
+    url: &'a str,
+}
+
 #[derive(Deserialize)]
 struct Access {
     granted: bool,
@@ -44,6 +49,10 @@ impl<R: Runtime> MediaSession<R> {
 
     pub fn update(&self, update: Update) -> PluginResult<()> {
         self.0.run_mobile_plugin("update", update)
+    }
+
+    pub fn open_url(&self, url: &str) -> PluginResult<()> {
+        self.0.run_mobile_plugin("openUrl", OpenUrl { url })
     }
 
     /// Meminta izin membaca berkas audio. Memblokir sampai pengguna menjawab,

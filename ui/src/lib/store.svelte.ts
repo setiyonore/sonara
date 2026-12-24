@@ -285,10 +285,6 @@ export async function restartApp() {
 }
 
 export async function openExternal(url: string) {
-  if (app.info.mobile) {
-    window.open(url, "_blank", "noopener,noreferrer");
-    return;
-  }
   await run(api.openUrl(url));
 }
 

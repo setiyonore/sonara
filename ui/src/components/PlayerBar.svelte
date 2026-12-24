@@ -221,9 +221,9 @@
       display: flex;
       justify-content: space-between;
       gap: 8px;
-      height: 64px;
-      padding: 0 8px 0 8px;
-      border-radius: 22px;
+      height: 60px;
+      padding: 0 10px 0 8px;
+      border-radius: 999px;
       overflow: hidden;
     }
     .wide {
@@ -235,7 +235,8 @@
     }
     .now {
       flex: 1;
-      padding: 2px;
+      padding: 2px 4px;
+      gap: 10px;
     }
     .now:hover {
       background: none;
@@ -244,9 +245,9 @@
       display: none;
     }
     .art {
-      width: 46px;
-      --cover-radius: 11px;
-      border-radius: 11px;
+      width: 42px;
+      --cover-radius: 10px;
+      border-radius: 10px;
     }
     .mini {
       display: flex;
@@ -255,13 +256,13 @@
     .mini-line {
       display: block;
       position: absolute;
-      inset: auto 14px 0;
-      height: 2.5px;
+      inset: auto 24px 0;
+      height: 2px;
       border-radius: 99px;
       background: linear-gradient(
         to right,
         var(--accent-text) calc(var(--p, 0) * 100%),
-        var(--line) calc(var(--p, 0) * 100%)
+        rgb(255 255 255 / 0.16) calc(var(--p, 0) * 100%)
       );
       pointer-events: none;
     }

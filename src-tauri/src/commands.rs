@@ -439,6 +439,6 @@ pub fn restart_app(handle: AppHandle) -> Reply<()> {
 }
 
 #[tauri::command]
-pub fn open_url(url: String) -> Reply<()> {
-    updater::open_external(&url)
+pub fn open_url(handle: AppHandle, url: String) -> Reply<()> {
+    updater::open_external(&handle, &url)
 }

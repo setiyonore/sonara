@@ -207,6 +207,7 @@
   }
   .side .lens {
     font-weight: 650;
+    color: var(--accent-text);
   }
   .label {
     display: flex;
@@ -306,7 +307,7 @@
       flex: 1;
       min-width: 0;
       display: flex;
-      border-radius: 32px;
+      border-radius: 999px;
       padding: 5px;
     }
     .tabs button {
@@ -317,9 +318,18 @@
       place-content: center;
       justify-items: center;
       gap: 2px;
-      border-radius: 27px;
+      border-radius: 999px;
       font-size: 11.5px;
       font-weight: 600;
+      transition: transform 0.22s var(--spring), color 0.16s var(--ease);
+    }
+    .tabs button:active {
+      transform: scale(0.94);
+    }
+    .tabs .lens {
+      background: var(--tab-lens);
+      box-shadow: var(--tab-lens-edge);
+      color: var(--accent-text);
     }
     .round {
       flex: none;
@@ -329,6 +339,11 @@
     .round .icon {
       width: 54px;
       height: 54px;
+    }
+    .round .lens {
+      background: var(--tab-lens);
+      box-shadow: var(--tab-lens-edge);
+      color: var(--accent-text);
     }
     .toasts {
       bottom: calc(166px + var(--safe-bottom));

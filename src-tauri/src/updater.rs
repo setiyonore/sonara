@@ -73,7 +73,7 @@ pub fn install(handle: &AppHandle, http: &Http, info: &UpdateInfo) -> Reply<Inst
         Some(u) if info.mode != "browser" => u,
         other => {
             let target = other.unwrap_or(&info.release_url);
-            open_external(target)?;
+            open_external(handle, target)?;
             return Ok(InstallOutcome {
                 action: "browser",
                 path: None,
@@ -149,12 +149,21 @@ pub fn restart(handle: &AppHandle) -> Reply<()> {
     handle.restart();
 }
 
-pub fn open_external(url: &str) -> Reply<()> {
+pub fn open_external(handle: &AppHandle, url: &str) -> Reply<()> {
     if !url.starts_with("https://") {
         return Err(Failure::new("invalid", "tautan harus memakai HTTPS"));
     }
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_media_session::MediaSessionExt;
+        handle
+            .media_session()
+            .open_url(url)
+            .map_err(|e| Failure::new("internal", e))?;
+    }
     #[cfg(target_os = "linux")]
     {
+        let _ = handle;
         Command::new("xdg-open")
             .arg(url)
             .spawn()
@@ -162,10 +171,15 @@ pub fn open_external(url: &str) -> Reply<()> {
     }
     #[cfg(target_os = "windows")]
     {
+        let _ = handle;
         Command::new("cmd")
             .args(["/C", "start", "", url])
             .spawn()
             .map_err(|e| Failure::new("internal", e))?;
+    }
+    #[cfg(not(any(target_os = "android", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = handle;
     }
     Ok(())
 }

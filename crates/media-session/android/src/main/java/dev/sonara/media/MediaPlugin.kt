@@ -2,6 +2,8 @@ package dev.sonara.media
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
 import app.tauri.PermissionState
@@ -18,6 +20,11 @@ import app.tauri.plugin.Plugin
 @InvokeArg
 class ListenArgs {
     lateinit var handler: Channel
+}
+
+@InvokeArg
+class OpenUrlArgs {
+    var url: String = ""
 }
 
 @InvokeArg
@@ -80,6 +87,24 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     @PermissionCallback
     fun notificationsAnswered(invoke: Invoke) {
         invoke.resolve()
+    }
+
+    @Command
+    fun openUrl(invoke: Invoke) {
+        val url = invoke.parseArgs(OpenUrlArgs::class.java).url
+        if (!url.startsWith("https://")) {
+            invoke.reject("tautan harus memakai HTTPS")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "gagal membuka tautan")
+        }
     }
 
     @Command

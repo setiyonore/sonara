@@ -146,6 +146,9 @@ impl Engine {
     }
 }
 
+#[cfg(target_os = "android")]
+const BLOCK_FRAMES: usize = 1024;
+#[cfg(not(target_os = "android"))]
 const BLOCK_FRAMES: usize = 512;
 const FALLBACK_RATE: u32 = 48_000;
 

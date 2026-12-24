@@ -34,7 +34,7 @@
 {#if track}
   <div class="now dark {app.panel}" role="dialog" aria-modal="true" aria-label={t("playingNow")}
     transition:fly={{ y: 500, duration: app.settings?.reduceMotion ? 0 : 420, opacity: 0 }}>
-    <Scene src={track.artwork} />
+    <Scene src={track.artwork} full />
 
     <header>
       <div class="glass"><button class="icon" aria-label={t("close")} onclick={back}><ChevronDown size={24} /></button></div>
@@ -145,6 +145,8 @@
   }
   .deck {
     width: max(340px, var(--side));
+    max-width: 100%;
+    min-width: 0;
     flex: none;
     align-self: center;
   }
@@ -168,19 +170,22 @@
   }
   .controls {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: 12px;
     margin: -112px 20px 0;
     padding: 20px 22px 16px;
     border-radius: 36px;
     --glass-bg:
-      linear-gradient(180deg, rgb(255 255 255 / 0.24) 0%, rgb(255 255 255 / 0.06) 36%, rgb(6 8 16 / 0.36) 100%),
-      rgb(14 18 30 / 0.24);
-    --glass-blur: blur(36px) saturate(2.3) contrast(1.06) brightness(1.06);
+      linear-gradient(180deg, rgb(255 255 255 / 0.22) 0%, rgb(255 255 255 / 0.04) 30%, rgb(0 0 0 / 0.28) 100%),
+      rgb(10 14 20 / 0.2);
+    --glass-blur: blur(14px) saturate(2.2) contrast(1.08) brightness(1.1);
   }
   .meta {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
   }
   .names {
     flex: 1;
@@ -256,9 +261,12 @@
     }
     .controls {
       margin: 0;
-      gap: 14px;
-      padding: 20px 20px 16px;
-      border-radius: 38px;
+      gap: 12px;
+      padding: 18px 18px 14px;
+      border-radius: 34px;
+    }
+    .names h1 {
+      font-size: clamp(20px, 5.5vw, 24px);
     }
     .volume {
       display: none;

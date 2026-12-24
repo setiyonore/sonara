@@ -1,11 +1,11 @@
-/* Sistem material Apple Liquid Glass untuk Sonara.
+/* Sistem material Apple Liquid Glass (iOS 26 / Zenith-inspired) untuk Sonara.
  *
- * .pane   permukaan kaca struktural (sidebar, hero, grup pengaturan) yang
- *         membias lembut latar sampul di belakangnya.
- * .glass  kapsul kaca mengambang (PlayerBar, bar atas, tab, kontrol NowPlaying,
- *         menu) dengan kejernihan optik tinggi, tepi Fresnel, dan pantulan
- *         spekular yang bereaksi terhadap gerak kursor.
- * .lens   tetesan kaca aktif di dalam panel (tab aktif, tombol utama). */
+ * .pane   kartu kaca gelap/cerah yang rapi di atas kanvas kontras tinggi
+ *         (OLED hitam di mode gelap, putih bersih di mode terang).
+ * .glass  kapsul kaca bening optik (blur rendah ~8px, saturasi tinggi, kilau
+ *         meniskus cembung + tepi Fresnel prismatik) sehingga warna dan bentuk
+ *         kartu yang lewat di belakangnya terlihat membiaskan cahaya secara nyata.
+ * .lens   tetesan kaca aktif di dalam panel/tab. */
 :root {
   --accent: #f0803c;
   --radius: 22px;
@@ -19,194 +19,202 @@
 
 :root,
 .dark {
-  --bg: #08090f;
-  --text: #fbfcff;
-  --dim: rgb(245 247 255 / 0.72);
-  --line: rgb(255 255 255 / 0.14);
-  --hover: rgb(255 255 255 / 0.11);
-  --raised: rgb(255 255 255 / 0.09);
-  --solid: #181a24;
-  --shade: rgb(4 6 14 / 0.56);
+  --bg: #000000;
+  --text: #ffffff;
+  --dim: rgb(255 255 255 / 0.68);
+  --line: rgb(255 255 255 / 0.12);
+  --hover: rgb(255 255 255 / 0.09);
+  --raised: rgb(255 255 255 / 0.08);
+  --solid: #111216;
+  --shade: rgb(0 0 0 / 0.62);
   --invert: #ffffff;
-  --on-invert: #10121a;
-  --accent-text: color-mix(in oklab, var(--accent) 62%, white);
+  --on-invert: #0a0b0e;
+  --accent-text: color-mix(in oklab, var(--accent) 72%, white);
 
-  /* Latar mesh organik saat belum ada sampul lagu: obsidian + pendaran warna. */
+  /* Kanvas OLED hitam pekat dengan pendaran halus hanya di bagian atas. */
   --scene:
-    radial-gradient(62% 76% at 84% 12%, color-mix(in oklab, var(--accent) 56%, #ff6b4a) 0%, transparent 66%),
-    radial-gradient(58% 72% at 14% 88%, color-mix(in oklab, var(--accent) 32%, #2979ff) 0%, transparent 68%),
-    radial-gradient(50% 60% at 52% 48%, color-mix(in oklab, var(--accent) 22%, #6d28d9) 0%, transparent 72%),
-    linear-gradient(155deg, #070912 0%, #0e1326 48%, #090b14 100%);
-  --veil: radial-gradient(120% 100% at 50% 0%, rgb(255 255 255 / 0.03), rgb(4 6 14 / 0.32));
+    radial-gradient(65% 42% at 50% -8%, color-mix(in oklab, var(--accent) 22%, #181a24) 0%, transparent 72%),
+    #000000;
+  --veil: linear-gradient(180deg, rgb(0 0 0 / 0.08) 0%, rgb(0 0 0 / 0.72) 52%, #000000 100%);
 
-  /* Kaca struktural (.pane) */
+  /* Kaca struktural (.pane): gelap elegan & tipis agar kartu konten menonjol */
   --pane-bg:
-    linear-gradient(180deg, rgb(255 255 255 / 0.11) 0%, rgb(255 255 255 / 0.04) 45%, rgb(10 13 24 / 0.14) 100%),
-    rgb(18 22 36 / 0.24);
-  --pane-blur: blur(26px) saturate(1.85) contrast(1.03) brightness(1.03);
+    linear-gradient(180deg, rgb(255 255 255 / 0.07) 0%, rgb(255 255 255 / 0.025) 55%, rgb(255 255 255 / 0.04) 100%),
+    rgb(18 19 24 / 0.72);
+  --pane-blur: blur(18px) saturate(1.45);
   --pane-rim: linear-gradient(
-    138deg,
-    rgb(255 255 255 / 0.62) 0%,
-    rgb(255 255 255 / 0.18) 24%,
-    rgb(255 255 255 / 0.05) 54%,
-    rgb(255 255 255 / 0.24) 84%,
-    rgb(255 255 255 / 0.48) 100%
+    145deg,
+    rgb(255 255 255 / 0.28) 0%,
+    rgb(255 255 255 / 0.09) 28%,
+    rgb(255 255 255 / 0.04) 60%,
+    rgb(255 255 255 / 0.18) 100%
   );
   --pane-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.36),
-    inset 0 -1px 0 rgb(255 255 255 / 0.08),
-    inset 0 18px 34px -26px rgb(255 255 255 / 0.28),
-    0 18px 46px rgb(0 2 12 / 0.34);
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 -1px 0 rgb(255 255 255 / 0.04),
+    0 16px 40px rgb(0 0 0 / 0.45);
 
-  /* Kaca mengambang (.glass): jernih, refraktif, meniskus cembung + tepi Fresnel */
+  /* Kaca cair mengambang (.glass): BENING seperti tetesan air/kristal */
   --glass-bg:
     linear-gradient(
       180deg,
-      rgb(255 255 255 / 0.24) 0%,
-      rgb(255 255 255 / 0.06) 24%,
-      rgb(10 12 22 / 0.08) 54%,
-      rgb(6 8 18 / 0.28) 100%
+      rgb(255 255 255 / 0.2) 0%,
+      rgb(255 255 255 / 0.04) 26%,
+      rgb(255 255 255 / 0.015) 62%,
+      rgb(255 255 255 / 0.12) 100%
     ),
-    rgb(14 18 30 / 0.26);
+    rgb(16 20 28 / 0.18);
   --glass-menu-bg:
-    linear-gradient(180deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0.05) 42%, rgb(8 10 20 / 0.26) 100%),
-    rgb(16 19 30 / 0.7);
-  --glass-blur: blur(30px) saturate(2.2) contrast(1.06) brightness(1.06);
-  --glass-text-shadow: 0 1px 10px rgb(0 2 12 / 0.38);
+    linear-gradient(180deg, rgb(255 255 255 / 0.14) 0%, rgb(255 255 255 / 0.03) 45%, rgb(255 255 255 / 0.08) 100%),
+    rgb(14 16 22 / 0.76);
+  --glass-blur: blur(8px) saturate(2.1) contrast(1.08) brightness(1.12);
+  --glass-text-shadow: 0 1px 10px rgb(0 0 0 / 0.65), 0 0 2px rgb(0 0 0 / 0.55);
   --glass-rim: linear-gradient(
-    135deg,
-    rgb(255 255 255 / 0.92) 0%,
-    color-mix(in oklab, var(--accent) 32%, white) 16%,
-    rgb(255 255 255 / 0.14) 40%,
-    rgb(255 255 255 / 0.06) 62%,
-    rgb(180 220 255 / 0.36) 84%,
-    rgb(255 255 255 / 0.72) 100%
+    132deg,
+    rgb(255 255 255 / 0.95) 0%,
+    rgb(200 235 255 / 0.58) 14%,
+    rgb(255 255 255 / 0.2) 38%,
+    rgb(255 255 255 / 0.12) 62%,
+    color-mix(in oklab, var(--accent) 45%, white) 84%,
+    rgb(255 255 255 / 0.85) 100%
   );
   --glass-shadow:
-    inset 0 1.5px 1px rgb(255 255 255 / 0.52),
-    inset 0 -1px 1.5px rgb(255 255 255 / 0.16),
-    inset 0 18px 30px -22px rgb(255 255 255 / 0.38),
-    inset 0 -14px 24px -20px color-mix(in oklab, var(--accent) 38%, white),
-    0 22px 54px rgb(0 2 12 / 0.44),
-    0 4px 14px rgb(0 2 12 / 0.26);
+    inset 0 1.5px 1.5px rgb(255 255 255 / 0.68),
+    inset 0 -1.5px 2px rgb(255 255 255 / 0.26),
+    inset 1.5px 0 2px rgb(255 255 255 / 0.2),
+    inset -1.5px 0 2px rgb(255 255 255 / 0.16),
+    inset 0 14px 22px -16px rgb(255 255 255 / 0.45),
+    0 18px 46px rgb(0 0 0 / 0.62),
+    0 2px 10px rgb(0 0 0 / 0.38);
 
   /* Pantulan spekular mengikuti kursor */
-  --glint-color: rgb(255 255 255 / 0.22);
+  --glint-color: rgb(255 255 255 / 0.28);
 
-  /* Lensa aktif (.lens): tetesan kristal bening */
+  /* Lensa aktif (.lens): tetesan kaca cekung-cembung bening */
   --lens:
-    linear-gradient(180deg, rgb(255 255 255 / 0.34) 0%, rgb(255 255 255 / 0.13) 56%, rgb(255 255 255 / 0.21) 100%);
+    linear-gradient(180deg, rgb(255 255 255 / 0.24) 0%, rgb(255 255 255 / 0.08) 55%, rgb(255 255 255 / 0.15) 100%);
   --lens-edge:
-    inset 0 1.25px 0.5px rgb(255 255 255 / 0.8),
-    inset 0 -1px 1px rgb(255 255 255 / 0.22),
-    inset 0 0 0 0.75px rgb(255 255 255 / 0.24),
-    0 8px 22px rgb(0 2 12 / 0.28);
+    inset 0 1.25px 0.75px rgb(255 255 255 / 0.72),
+    inset 0 -1px 1px rgb(255 255 255 / 0.2),
+    inset 0 0 0 0.75px rgb(255 255 255 / 0.22),
+    0 6px 18px rgb(0 0 0 / 0.35);
 
-  /* Tombol utama: kaca mutiara bercahaya */
-  --primary-bg: linear-gradient(180deg, #ffffff 0%, rgb(236 240 252 / 0.94) 100%);
+  /* Lensa tab aktif di bilah mengambang (gaya Zenith / iOS 26) */
+  --tab-lens:
+    linear-gradient(180deg, rgb(0 0 0 / 0.44) 0%, rgb(0 0 0 / 0.28) 55%, rgb(255 255 255 / 0.08) 100%);
+  --tab-lens-edge:
+    inset 0 1px 1px rgb(255 255 255 / 0.42),
+    inset 0 -1px 1px rgb(255 255 255 / 0.16),
+    0 2px 10px rgb(0 0 0 / 0.32);
+
+  /* Tombol utama: kapsul mutiara bercahaya */
+  --primary-bg: linear-gradient(180deg, #ffffff 0%, rgb(236 240 248 / 0.94) 100%);
   --primary-edge:
     inset 0 1.5px 0 #ffffff,
-    inset 0 -1.5px 2px rgb(16 20 40 / 0.12),
-    0 10px 28px rgb(0 2 12 / 0.34),
-    0 0 24px color-mix(in oklab, var(--accent) 26%, transparent);
+    inset 0 -1.5px 2px rgb(0 0 0 / 0.14),
+    0 8px 24px rgb(0 0 0 / 0.42);
 
-  /* Pegangan slider: kapsul kaca bening ala Apple Liquid Glass */
-  --thumb-bg: linear-gradient(180deg, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.34) 55%, rgb(255 255 255 / 0.5) 100%);
+  /* Pegangan slider: kapsul kaca bening */
+  --thumb-bg: linear-gradient(180deg, rgb(255 255 255 / 0.74) 0%, rgb(255 255 255 / 0.36) 55%, rgb(255 255 255 / 0.54) 100%);
   --thumb-edge:
     inset 0 1.5px 1px #ffffff,
-    inset 0 -1px 1.5px rgb(255 255 255 / 0.42),
-    0 0 0 1px rgb(255 255 255 / 0.72),
-    0 4px 14px rgb(0 2 12 / 0.44);
+    inset 0 -1px 1.5px rgb(255 255 255 / 0.45),
+    0 0 0 1px rgb(255 255 255 / 0.75),
+    0 4px 12px rgb(0 0 0 / 0.48);
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --bg: #eef2f8;
-  --text: #111420;
-  --dim: rgb(17 20 32 / 0.68);
-  --line: rgb(17 24 44 / 0.12);
-  --hover: rgb(255 255 255 / 0.44);
-  --raised: rgb(255 255 255 / 0.48);
-  --solid: #f7f9fc;
-  --shade: rgb(18 24 40 / 0.24);
-  --invert: #141824;
+  --bg: #f4f6fa;
+  --text: #0f121a;
+  --dim: rgb(15 18 26 / 0.64);
+  --line: rgb(15 20 34 / 0.1);
+  --hover: rgb(15 20 34 / 0.06);
+  --raised: rgb(255 255 255 / 0.65);
+  --solid: #ffffff;
+  --shade: rgb(15 20 34 / 0.24);
+  --invert: #11141d;
   --on-invert: #ffffff;
-  --accent-text: color-mix(in oklab, var(--accent) 68%, black);
+  --accent-text: color-mix(in oklab, var(--accent) 72%, black);
 
   --scene:
-    radial-gradient(64% 80% at 84% 10%, color-mix(in oklab, var(--accent) 44%, #ffd0b0) 0%, transparent 64%),
-    radial-gradient(62% 76% at 12% 90%, color-mix(in oklab, var(--accent) 24%, #9cc8ff) 0%, transparent 66%),
-    radial-gradient(56% 64% at 48% 45%, #e3cbfd 0%, transparent 70%),
-    linear-gradient(155deg, #e2ebfa 0%, #ede4f7 52%, #f8eaf1 100%);
-  --veil: radial-gradient(120% 100% at 50% 0%, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.02));
+    radial-gradient(65% 42% at 50% -8%, color-mix(in oklab, var(--accent) 22%, #dbe7ff) 0%, transparent 72%),
+    #f4f6fa;
+  --veil: linear-gradient(180deg, rgb(244 246 250 / 0.12) 0%, rgb(244 246 250 / 0.78) 54%, #f4f6fa 100%);
 
   --pane-bg:
-    linear-gradient(180deg, rgb(255 255 255 / 0.48) 0%, rgb(255 255 255 / 0.2) 52%, rgb(255 255 255 / 0.34) 100%),
-    rgb(255 255 255 / 0.14);
-  --pane-blur: blur(26px) saturate(2.05) brightness(1.05);
+    linear-gradient(180deg, rgb(255 255 255 / 0.86) 0%, rgb(255 255 255 / 0.64) 100%),
+    rgb(255 255 255 / 0.5);
+  --pane-blur: blur(18px) saturate(1.5);
   --pane-rim: linear-gradient(
-    138deg,
+    145deg,
     #ffffff 0%,
-    rgb(255 255 255 / 0.48) 26%,
-    rgb(255 255 255 / 0.18) 56%,
-    rgb(255 255 255 / 0.92) 100%
+    rgb(255 255 255 / 0.5) 30%,
+    rgb(15 23 42 / 0.06) 65%,
+    #ffffff 100%
   );
   --pane-shadow:
     inset 0 1.5px 0 #ffffff,
-    inset 0 -1px 1px rgb(255 255 255 / 0.6),
-    inset 0 18px 28px -24px #ffffff,
-    0 0 0 0.5px rgb(15 23 42 / 0.08),
-    0 16px 40px rgb(24 34 64 / 0.12);
+    0 0 0 0.5px rgb(15 23 42 / 0.07),
+    0 12px 32px rgb(15 23 42 / 0.08);
 
+  /* Kaca cair mengambang mode terang: jernih refraktif */
   --glass-bg:
     linear-gradient(
       180deg,
-      rgb(255 255 255 / 0.56) 0%,
-      rgb(255 255 255 / 0.18) 38%,
-      rgb(255 255 255 / 0.34) 100%
+      rgb(255 255 255 / 0.58) 0%,
+      rgb(255 255 255 / 0.18) 32%,
+      rgb(255 255 255 / 0.14) 68%,
+      rgb(255 255 255 / 0.42) 100%
     ),
     rgb(255 255 255 / 0.16);
   --glass-menu-bg:
-    linear-gradient(180deg, rgb(255 255 255 / 0.84) 0%, rgb(255 255 255 / 0.64) 100%),
-    rgb(255 255 255 / 0.54);
-  --glass-blur: blur(28px) saturate(2.3) contrast(1.04) brightness(1.07);
-  --glass-text-shadow: 0 1px 8px rgb(255 255 255 / 0.55);
+    linear-gradient(180deg, rgb(255 255 255 / 0.9) 0%, rgb(255 255 255 / 0.74) 100%),
+    rgb(255 255 255 / 0.6);
+  --glass-blur: blur(9px) saturate(2.1) contrast(1.04) brightness(1.06);
+  --glass-text-shadow: 0 1px 8px rgb(255 255 255 / 0.72);
   --glass-rim: linear-gradient(
-    135deg,
+    132deg,
     #ffffff 0%,
     color-mix(in oklab, var(--accent) 26%, white) 18%,
-    rgb(255 255 255 / 0.46) 44%,
-    rgb(255 255 255 / 0.24) 64%,
+    rgb(255 255 255 / 0.52) 44%,
+    rgb(255 255 255 / 0.28) 64%,
     #ffffff 100%
   );
   --glass-shadow:
-    inset 0 1.5px 1px #ffffff,
-    inset 0 -1.5px 2px rgb(255 255 255 / 0.68),
-    inset 0 18px 28px -22px #ffffff,
+    inset 0 1.5px 1.5px #ffffff,
+    inset 0 -1.5px 2px rgb(255 255 255 / 0.72),
+    inset 0 14px 22px -18px #ffffff,
     0 0 0 0.5px rgb(15 23 42 / 0.1),
-    0 22px 50px rgb(20 30 60 / 0.18),
-    0 4px 14px rgb(20 30 60 / 0.09);
+    0 18px 42px rgb(15 23 42 / 0.16),
+    0 3px 10px rgb(15 23 42 / 0.08);
 
-  --glint-color: rgb(255 255 255 / 0.7);
+  --glint-color: rgb(255 255 255 / 0.72);
 
-  --lens: linear-gradient(180deg, rgb(255 255 255 / 0.94) 0%, rgb(255 255 255 / 0.66) 100%);
+  --lens: linear-gradient(180deg, #ffffff 0%, rgb(255 255 255 / 0.78) 100%);
   --lens-edge:
     inset 0 1.5px 0 #ffffff,
-    inset 0 -1px 1px rgb(15 23 42 / 0.07),
-    0 0 0 0.5px rgb(15 23 42 / 0.09),
-    0 6px 18px rgb(24 34 64 / 0.14);
+    inset 0 -1px 1px rgb(15 23 42 / 0.06),
+    0 0 0 0.5px rgb(15 23 42 / 0.08),
+    0 4px 14px rgb(15 23 42 / 0.12);
 
-  --primary-bg: linear-gradient(180deg, #22283a 0%, #111521 100%);
+  --tab-lens: linear-gradient(180deg, rgb(255 255 255 / 0.92) 0%, rgb(255 255 255 / 0.68) 100%);
+  --tab-lens-edge:
+    inset 0 1.5px 0 #ffffff,
+    0 0 0 0.5px rgb(15 23 42 / 0.08),
+    0 4px 12px rgb(15 23 42 / 0.12);
+
+  --primary-bg: linear-gradient(180deg, #1d2230 0%, #0d1018 100%);
   --primary-edge:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 10px 24px rgb(17 24 44 / 0.24);
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    0 8px 22px rgb(15 20 34 / 0.22);
 
-  --thumb-bg: linear-gradient(180deg, rgb(255 255 255 / 0.88) 0%, rgb(245 248 255 / 0.62) 100%);
+  --thumb-bg: linear-gradient(180deg, rgb(255 255 255 / 0.92) 0%, rgb(245 248 255 / 0.66) 100%);
   --thumb-edge:
     inset 0 1.5px 1px #ffffff,
     inset 0 -1px 1px rgb(15 23 42 / 0.08),
-    0 0 0 0.75px rgb(15 23 42 / 0.14),
-    0 4px 12px rgb(24 34 64 / 0.22);
+    0 0 0 0.75px rgb(15 23 42 / 0.15),
+    0 4px 12px rgb(15 23 42 / 0.2);
   color-scheme: light;
 }
 
@@ -319,7 +327,7 @@ img {
   text-shadow: var(--glass-text-shadow);
 }
 
-/* Tepi Fresnel yang membiaskan cahaya di sekeliling kaca */
+/* Tepi Fresnel prismatik yang membiaskan cahaya di sekeliling kaca */
 .pane::before,
 .glass::before {
   content: "";
@@ -351,6 +359,7 @@ img {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: 0 0 0 1px var(--line);
+  text-shadow: none;
 }
 
 :root[data-glass="off"] :is(.pane, .glass)::before {
@@ -540,8 +549,8 @@ input[type="range"].slim:active::-webkit-slider-thumb {
 @media (max-width: 820px) {
   :root {
     --page-top: 26px;
-    /* Blur lebih ringan di WebView seluler agar GPU/CPU tidak berebut dengan utas audio. */
-    --glass-blur: blur(16px) saturate(1.75) brightness(1.04);
+    /* Blur rendah ~7px di kapsul mobile: tampak sebening air ala Zenith & ringan di GPU Android. */
+    --glass-blur: blur(7px) saturate(2.05) contrast(1.08) brightness(1.1);
   }
   .pane {
     backdrop-filter: none;
