@@ -1,6 +1,9 @@
 //! Pemeriksaan, pengunduhan, dan pemasangan pembaruan aplikasi.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
+#[cfg(not(target_os = "android"))]
 use std::process::Command;
 
 use serde::Serialize;
@@ -25,6 +28,7 @@ pub struct UpdateProgress {
 pub struct InstallOutcome {
     /// `"restart"` (AppImage siap dimulai ulang),
     /// `"installer"` (pemasang sudah dibuka),
+    /// `"permission"` (Android: izin pasang aplikasi perlu diaktifkan dulu),
     /// `"downloaded"` (berkas tersimpan di folder Unduhan),
     /// `"browser"` (halaman rilis dibuka di peramban).
     pub action: &'static str,
@@ -116,6 +120,12 @@ pub fn install(handle: &AppHandle, http: &Http, info: &UpdateInfo) -> Reply<Inst
         });
     }
 
+    #[cfg(target_os = "android")]
+    let dir = handle
+        .path()
+        .app_cache_dir()
+        .map_err(|e| Failure::new("storage", e))?;
+    #[cfg(not(target_os = "android"))]
     let dir = handle
         .path()
         .download_dir()
@@ -124,17 +134,53 @@ pub fn install(handle: &AppHandle, http: &Http, info: &UpdateInfo) -> Reply<Inst
     let name = sanitize_filename(info.asset_name.as_deref().unwrap_or("sonara-update.bin"));
     let dest = dir.join(name);
 
-    let size = http.download(url, &headers, &dest, |d, t| {
-        emit(d, t.or(info.asset_size), "downloading");
-    })?;
-    emit(size, Some(size), "installing");
+    // Kalau berkas dengan ukuran persis sama sudah ada di cache (misalnya baru
+    // kembali dari layar izin pemasangan Android), langsung pasang tanpa unduh ulang.
+    let cached = info
+        .asset_size
+        .filter(|&expected| {
+            std::fs::metadata(&dest)
+                .map(|m| m.len() == expected)
+                .unwrap_or(false)
+        })
+        .is_some();
 
-    let launched = launch_installer(&dest);
-    emit(size, Some(size), "ready");
-    Ok(InstallOutcome {
-        action: if launched { "installer" } else { "downloaded" },
-        path: Some(dest.to_string_lossy().into_owned()),
-    })
+    let size = if cached {
+        let len = info.asset_size.unwrap_or(0);
+        emit(len, Some(len), "installing");
+        len
+    } else {
+        let downloaded = http.download(url, &headers, &dest, |d, t| {
+            emit(d, t.or(info.asset_size), "downloading");
+        })?;
+        emit(downloaded, Some(downloaded), "installing");
+        downloaded
+    };
+
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_media_session::MediaSessionExt;
+        let path_str = dest.to_string_lossy().into_owned();
+        let launched = handle
+            .media_session()
+            .install_apk(&path_str)
+            .map_err(|e| Failure::new("internal", e))?;
+        emit(size, Some(size), "ready");
+        Ok(InstallOutcome {
+            action: if launched { "installer" } else { "permission" },
+            path: Some(path_str),
+        })
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        let launched = launch_installer(&dest);
+        emit(size, Some(size), "ready");
+        Ok(InstallOutcome {
+            action: if launched { "installer" } else { "downloaded" },
+            path: Some(dest.to_string_lossy().into_owned()),
+        })
+    }
 }
 
 pub fn restart(handle: &AppHandle) -> Reply<()> {
@@ -184,7 +230,7 @@ pub fn open_external(handle: &AppHandle, url: &str) -> Reply<()> {
     Ok(())
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 fn set_executable(path: &Path) -> Reply<()> {
     use std::os::unix::fs::PermissionsExt;
     let mut perms = std::fs::metadata(path)
@@ -194,6 +240,7 @@ fn set_executable(path: &Path) -> Reply<()> {
     std::fs::set_permissions(path, perms).map_err(|e| Failure::new("storage", e))
 }
 
+#[cfg(not(target_os = "android"))]
 fn launch_installer(path: &Path) -> bool {
     let lower = path
         .file_name()

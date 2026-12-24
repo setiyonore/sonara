@@ -19,6 +19,16 @@ struct OpenUrl<'a> {
     url: &'a str,
 }
 
+#[derive(Serialize)]
+struct InstallApk<'a> {
+    path: &'a str,
+}
+
+#[derive(Deserialize)]
+struct InstallReply {
+    launched: bool,
+}
+
 #[derive(Deserialize)]
 struct Access {
     granted: bool,
@@ -53,6 +63,14 @@ impl<R: Runtime> MediaSession<R> {
 
     pub fn open_url(&self, url: &str) -> PluginResult<()> {
         self.0.run_mobile_plugin("openUrl", OpenUrl { url })
+    }
+
+    /// Membuka pemasang APK bawaan Android lewat FileProvider. Mengembalikan
+    /// `false` kalau pengguna perlu menyalakan izin pemasangan aplikasi dulu.
+    pub fn install_apk(&self, path: &str) -> PluginResult<bool> {
+        self.0
+            .run_mobile_plugin::<InstallReply>("installApk", InstallApk { path })
+            .map(|r| r.launched)
     }
 
     /// Meminta izin membaca berkas audio. Memblokir sampai pengguna menjawab,

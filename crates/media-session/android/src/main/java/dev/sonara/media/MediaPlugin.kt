@@ -5,7 +5,10 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.webkit.WebView
+import androidx.core.content.FileProvider
+import java.io.File
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -25,6 +28,11 @@ class ListenArgs {
 @InvokeArg
 class OpenUrlArgs {
     var url: String = ""
+}
+
+@InvokeArg
+class InstallApkArgs {
+    var path: String = ""
 }
 
 @InvokeArg
@@ -104,6 +112,49 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject(e.message ?: "gagal membuka tautan")
+        }
+    }
+
+    @Command
+    fun installApk(invoke: Invoke) {
+        val path = invoke.parseArgs(InstallApkArgs::class.java).path
+        val file = File(path)
+        if (!file.exists()) {
+            invoke.reject("berkas APK tidak ditemukan")
+            return
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !activity.packageManager.canRequestPackageInstalls()
+            ) {
+                val settings = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}"),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(settings)
+                val data = JSObject()
+                data.put("launched", false)
+                invoke.resolve(data)
+                return
+            }
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(intent)
+            val data = JSObject()
+            data.put("launched", true)
+            invoke.resolve(data)
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "gagal membuka pemasang APK")
         }
     }
 

@@ -61,14 +61,37 @@ jobs:
       - run: rustup update stable && rustup default stable && rustup target add aarch64-linux-android armv7-linux-androideabi
       - run: npm ci
       - run: npm run licenses
+      - name: Siapkan kunci rilis Android (opsional lewat GitHub Secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > src-tauri/gen/android/release.jks
+            cat > src-tauri/gen/android/keystore.properties <<EOF
+          storeFile=release.jks
+          storePassword=${STORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+            echo "Kunci rilis Android siap."
+          else
+            echo "ANDROID_KEYSTORE_B64 belum diatur; memakai kunci debug sementara."
+          fi
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
           export NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006"
           npx tauri android build --apk --target aarch64 armv7
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist-android
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -path '*release*' | head -n 1)
+          cp "$apk" "dist-android/Sonara-v${version}-android-universal.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: sonara-android-uji-coba
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: dist-android/*.apk
 
   rilis:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))

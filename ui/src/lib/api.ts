@@ -133,7 +133,7 @@ export interface UpdateProgress {
 }
 
 export interface InstallOutcome {
-  action: "restart" | "installer" | "downloaded" | "browser";
+  action: "restart" | "installer" | "permission" | "downloaded" | "browser";
   path: string | null;
 }
 

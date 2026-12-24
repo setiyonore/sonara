@@ -79,7 +79,6 @@ pub fn check(http: &Http, current: &str, platform: Platform) -> Result<Option<Up
     let picked = pick_asset(&rel.assets, platform);
     let mode = match (platform, picked) {
         (Platform::LinuxAppImage, Some(_)) => "self",
-        (Platform::Android, Some(_)) => "browser",
         (_, Some(_)) => "installer",
         (_, None) => "browser",
     };

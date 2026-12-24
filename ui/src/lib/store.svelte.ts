@@ -281,6 +281,9 @@ export async function installUpdate() {
     } else if (outcome.action === "installer") {
       app.update.status = "installer";
       toast(t("updateInstallerOpened"));
+    } else if (outcome.action === "permission") {
+      app.update.status = "available";
+      toast(t("updateInstallPermission"));
     } else if (outcome.action === "downloaded") {
       app.update.status = "downloaded";
       if (outcome.path) toast(t("updateDownloadedTo", { p: outcome.path }));
