@@ -131,6 +131,14 @@
       transform: scale(1.03) translate3d(-1.4%, 1.5%, 0);
     }
   }
+  @media (max-width: 820px) {
+    /* Hentikan animasi latar penuh di ponsel agar WebView tidak merender ulang blur 60fps. */
+    .orbs,
+    canvas {
+      animation: none;
+      will-change: auto;
+    }
+  }
   :global(:root[data-glass="off"]) .scene {
     background: var(--bg);
   }

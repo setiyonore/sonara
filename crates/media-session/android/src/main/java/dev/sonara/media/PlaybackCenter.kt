@@ -18,6 +18,8 @@ import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -42,6 +44,7 @@ object PlaybackCenter {
     private lateinit var session: MediaSession
     private lateinit var focus: AudioFocusRequest
     private lateinit var wakeLock: PowerManager.WakeLock
+    private var wifiLock: WifiManager.WifiLock? = null
     private val main = Handler(Looper.getMainLooper())
 
     private var state = UpdateArgs()
@@ -65,6 +68,20 @@ object PlaybackCenter {
         wakeLock = context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sonara:putar")
             .apply { setReferenceCounted(false) }
+        wifiLock = try {
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            context.applicationContext.getSystemService(WifiManager::class.java)
+                ?.createWifiLock(mode, "sonara:wifi")
+                ?.apply { setReferenceCounted(false) }
+        } catch (e: Exception) {
+            Log.d(TAG, "kunci wifi tidak tersedia", e)
+            null
+        }
         notifications.createNotificationChannel(
             NotificationChannel(
                 CHANNEL,
@@ -138,8 +155,14 @@ object PlaybackCenter {
                 }
             }
             wakeLock.acquire(6 * 60 * 60 * 1000L)
-        } else if (wakeLock.isHeld) {
-            wakeLock.release()
+            try {
+                if (wifiLock?.isHeld == false) wifiLock?.acquire()
+            } catch (e: Exception) {
+                Log.d(TAG, "kunci wifi gagal diaktifkan", e)
+            }
+        } else {
+            if (wakeLock.isHeld) wakeLock.release()
+            if (wifiLock?.isHeld == true) wifiLock?.release()
         }
         loadCover(next.artwork)
         session.isActive = true
@@ -231,6 +254,7 @@ object PlaybackCenter {
 
     private fun close() {
         if (wakeLock.isHeld) wakeLock.release()
+        if (wifiLock?.isHeld == true) wifiLock?.release()
         audio.abandonAudioFocusRequest(focus)
         hasFocus = false
         session.isActive = false

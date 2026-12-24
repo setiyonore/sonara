@@ -21,6 +21,9 @@ impl From<ureq::Error> for Error {
 #[derive(Clone)]
 pub struct Http {
     agent: Agent,
+    /// Agen khusus aliran panjang (audio & unduhan pembaruan) agar koneksi TLS
+    /// bisa dipakai ulang tanpa terputus batas waktu 30 detik.
+    stream: Agent,
 }
 
 impl Default for Http {
@@ -40,13 +43,19 @@ impl Http {
             .unversioned_rustls_crypto_provider(crypto)
             .build();
         let agent = Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(tls.clone())
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_recv_response(Some(Duration::from_secs(15)))
             .timeout_recv_body(Some(Duration::from_secs(30)))
             .build()
             .new_agent();
-        Self { agent }
+        let stream = Agent::config_builder()
+            .tls_config(tls)
+            .timeout_connect(Some(Duration::from_secs(12)))
+            .timeout_recv_response(Some(Duration::from_secs(20)))
+            .build()
+            .new_agent();
+        Self { agent, stream }
     }
 
     pub fn get_text(&self, url: &str, headers: &[(&str, &str)]) -> Result<String> {
@@ -99,20 +108,7 @@ impl Http {
         if !url.starts_with("https://") {
             return Err(Error::Network("tautan unduhan harus memakai HTTPS".into()));
         }
-        #[allow(deprecated)]
-        let crypto = Arc::new(rustls::crypto::ring::default_provider());
-        let tls = TlsConfig::builder()
-            .root_certs(RootCerts::WebPki)
-            .unversioned_rustls_crypto_provider(crypto)
-            .build();
-        let agent = Agent::config_builder()
-            .tls_config(tls)
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .build()
-            .new_agent();
-
-        let mut req = agent.get(url);
+        let mut req = self.stream.get(url);
         for (k, v) in headers {
             req = req.header(*k, *v);
         }
@@ -162,9 +158,15 @@ impl Http {
         result
     }
 
-    fn get_range(&self, url: &str, agent: &str, from: u64, to: u64) -> Result<Vec<u8>> {
-        let mut res = self
-            .agent
+    fn open_range(
+        &self,
+        url: &str,
+        agent: &str,
+        from: u64,
+        to: u64,
+    ) -> Result<ureq::http::Response<ureq::Body>> {
+        let res = self
+            .stream
             .get(url)
             .header("User-Agent", agent)
             .header("Range", format!("bytes={from}-{to}"))
@@ -179,17 +181,15 @@ impl Http {
                 res.status()
             )));
         }
-        let want = to - from + 1;
-        let mut buf = Vec::with_capacity(want as usize);
-        res.body_mut()
-            .as_reader()
-            .take(want)
-            .read_to_end(&mut buf)?;
-        Ok(buf)
+        Ok(res)
     }
 }
 
-const CHUNK: u64 = 256 * 1024;
+/// Ukuran satu slot cache. Kecil supaya lagu langsung berbunyi tanpa menunggu
+/// satu jendela besar selesai, sementara koneksi tetap mengalir terus.
+const CHUNK: u64 = 64 * 1024;
+/// Maksimal potongan yang ditarik dalam satu permintaan HTTP bersambung (2 MB).
+const STREAM_CHUNKS: usize = 32;
 const RETRIES: u32 = 3;
 const RENEWALS: u32 = 2;
 
@@ -266,31 +266,80 @@ impl RemoteFile {
     }
 }
 
-/// Satu potongan, dengan beberapa percobaan. Penolakan (4xx) tidak diulang
-/// karena alamat yang sama akan terus ditolak.
-fn fetch(http: &Http, link: &Link, index: usize) -> Result<Vec<u8>> {
-    let from = index as u64 * CHUNK;
-    let to = (from + CHUNK).min(link.len) - 1;
-    let mut attempt = 0;
-    loop {
-        let e = match http.get_range(&link.url, &link.user_agent, from, to) {
-            Ok(b) if b.len() as u64 == to - from + 1 => return Ok(b),
-            Ok(b) => Error::Network(format!("potongan terputus di {} byte", b.len())),
-            Err(e) => e,
-        };
-        attempt += 1;
-        if attempt >= RETRIES || matches!(e, Error::Refused(_)) {
-            return Err(e);
+enum StreamResult {
+    /// Berhasil menerima minimal satu potongan, atau berhenti karena lompat/tutup.
+    Progressed,
+    /// Gagal sebelum satu potongan pun selesai.
+    Failed(Error),
+}
+
+/// Menarik rentang `start..end` secara mengalir dalam satu koneksi HTTP,
+/// menyimpan tiap potongan 64 KB ke cache begitu selesai agar pemutar tidak
+/// perlu menunggu seluruh 2 MB rampung.
+fn stream_window(
+    shared: &Shared,
+    http: &Http,
+    link: &Link,
+    start: usize,
+    end: usize,
+) -> StreamResult {
+    let from = start as u64 * CHUNK;
+    let to = (end as u64 * CHUNK).min(link.len) - 1;
+    let mut res = match http.open_range(&link.url, &link.user_agent, from, to) {
+        Ok(r) => r,
+        Err(e) => return StreamResult::Failed(e),
+    };
+    let mut reader = res.body_mut().as_reader();
+    let mut progressed = false;
+
+    for index in start..end {
+        let chunk_from = index as u64 * CHUNK;
+        let expected = ((chunk_from + CHUNK).min(link.len) - chunk_from) as usize;
+        let mut buf = vec![0u8; expected];
+        let mut filled = 0usize;
+        while filled < expected {
+            match reader.read(&mut buf[filled..]) {
+                Ok(0) => {
+                    return if progressed {
+                        StreamResult::Progressed
+                    } else {
+                        StreamResult::Failed(Error::Network(format!(
+                            "potongan terputus di {filled} byte"
+                        )))
+                    };
+                }
+                Ok(n) => filled += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    return if progressed {
+                        StreamResult::Progressed
+                    } else {
+                        StreamResult::Failed(Error::Io(e))
+                    };
+                }
+            }
         }
-        log::debug!("potongan {index} gagal: {e}");
-        thread::sleep(Duration::from_millis(300 << attempt));
+        progressed = true;
+        let mut st = shared.lock();
+        st.chunks[index] = Some(buf.into());
+        shared.changed.notify_all();
+        if st.closed {
+            return StreamResult::Progressed;
+        }
+        // Kalau pembaca melompat jauh ke bagian yang belum ada, hentikan
+        // aliran ini dan mulai aliran baru tepat dari tujuan lompatan.
+        let wanted = st.wanted.min(st.chunks.len().saturating_sub(1));
+        if (wanted < index || wanted >= end) && st.chunks[wanted].is_none() {
+            return StreamResult::Progressed;
+        }
     }
+    StreamResult::Progressed
 }
 
 fn download(shared: &Shared, http: &Http, mut link: Link, renew: Option<Renew>) {
     let mut renewals = 0;
     loop {
-        let index = {
+        let (start, end) = {
             let mut st = shared.lock();
             loop {
                 if st.closed {
@@ -304,7 +353,14 @@ fn download(shared: &Shared, http: &Http, mut link: Link, renew: Option<Renew>) 
                     .map(|i| i + before.len())
                     .or_else(|| before.iter().position(Option::is_none));
                 match next {
-                    Some(i) if st.error.is_none() => break i,
+                    Some(start) if st.error.is_none() => {
+                        let max_end = (start + STREAM_CHUNKS).min(st.chunks.len());
+                        let count = st.chunks[start..max_end]
+                            .iter()
+                            .take_while(|c| c.is_none())
+                            .count();
+                        break (start, start + count.max(1));
+                    }
                     None => return,
                     _ => {
                         st = shared
@@ -315,28 +371,37 @@ fn download(shared: &Shared, http: &Http, mut link: Link, renew: Option<Renew>) 
                 }
             }
         };
-        let got = loop {
-            let e = match fetch(http, &link, index) {
-                Ok(b) => break Ok(b),
-                Err(e) => e,
+
+        let mut attempt = 0;
+        let failed = loop {
+            let err = match stream_window(shared, http, &link, start, end) {
+                StreamResult::Progressed => break None,
+                StreamResult::Failed(e) => e,
             };
-            let Some(renew) = renew.as_ref().filter(|_| renewals < RENEWALS) else {
-                break Err(e.to_string());
+            if !matches!(err, Error::Refused(_)) && attempt + 1 < RETRIES {
+                attempt += 1;
+                log::debug!("aliran {start}..{end} gagal: {err}");
+                thread::sleep(Duration::from_millis(250 << attempt));
+                continue;
+            }
+            let Some(renew_fn) = renew.as_ref().filter(|_| renewals < RENEWALS) else {
+                break Some(err.to_string());
             };
             renewals += 1;
-            log::info!("alamat audio diperbarui setelah: {e}");
-            match renew() {
+            attempt = 0;
+            log::info!("alamat audio diperbarui setelah: {err}");
+            match renew_fn() {
                 Ok(fresh) if fresh.len == link.len => link = fresh,
-                Ok(_) => break Err("isi berkas berubah di tengah unduhan".into()),
-                Err(e) => break Err(e.to_string()),
+                Ok(_) => break Some("isi berkas berubah di tengah unduhan".into()),
+                Err(e) => break Some(e.to_string()),
             }
         };
-        let mut st = shared.lock();
-        match got {
-            Ok(b) => st.chunks[index] = Some(b.into()),
-            Err(e) => st.error = Some(e),
+
+        if let Some(e) = failed {
+            let mut st = shared.lock();
+            st.error = Some(e);
+            shared.changed.notify_all();
         }
-        shared.changed.notify_all();
     }
 }
 

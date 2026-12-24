@@ -9,8 +9,12 @@ use crate::eq::{EqSettings, Equalizer};
 
 /// Lagu berikutnya diminta sekian detik sebelum lagu ini berakhir.
 const PREPARE_SECS: f64 = 25.0;
-/// Setelah kehabisan audio, tunggu sebanyak ini sebelum lanjut.
-const REBUFFER_SECS: f64 = 0.4;
+/// Setelah kehabisan audio, tunggu cukup banyak sebelum lanjut agar tidak
+/// macet-macet singkat (start-stop berulang) di jaringan seluler.
+#[cfg(target_os = "android")]
+const REBUFFER_SECS: f64 = 2.0;
+#[cfg(not(target_os = "android"))]
+const REBUFFER_SECS: f64 = 1.2;
 const RAMP_SECS: f32 = 0.015;
 
 struct Slot {

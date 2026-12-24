@@ -177,7 +177,7 @@ fn run(
 
     loop {
         // Saat hening tidak ada yang dikejar, jadi tidur lebih lama.
-        let wait = if mixer.is_silent() { 100 } else { 8 };
+        let wait = if mixer.is_silent() { 100 } else { 6 };
         match rx.recv_timeout(Duration::from_millis(wait)) {
             Ok(cmd) => {
                 apply(&mut mixer, cmd);

@@ -11,7 +11,7 @@ use crate::resample::StereoResampler;
 use crate::{AudioError, Result};
 
 /// Lama audio matang yang disimpan di depan posisi putar.
-const BUFFER_SECS: usize = 6;
+const BUFFER_SECS: usize = 16;
 
 /// Satu jalur dari utas dekoder ke mixer. Setiap lompatan membuat jalur baru,
 /// jadi sisa audio lama ikut terbuang bersama jalur lamanya.

@@ -8,9 +8,12 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::{AudioError, Result};
 
-/// Audio yang sudah tercampur tetapi belum terdengar. Kecil supaya tombol jeda
-/// terasa langsung.
-const RING_MS: usize = 90;
+/// Audio yang sudah tercampur tetapi belum terdengar. Android diberi ruang
+/// lebih besar agar tahan terhadap jeda penjadwalan CPU / layar redup.
+#[cfg(target_os = "android")]
+const RING_MS: usize = 220;
+#[cfg(not(target_os = "android"))]
+const RING_MS: usize = 120;
 
 /// Tujuan akhir audio: perangkat sungguhan, atau tujuan bisu yang berjalan
 /// seiring waktu saat tidak ada perangkat suara.
