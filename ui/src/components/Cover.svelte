@@ -4,12 +4,28 @@
 
   let { src, round = false, eager = false }: { src: string | null; round?: boolean; eager?: boolean } = $props();
   let failed = $state<string | null>(null);
+  let loaded = $state<string | null>(null);
   const url = $derived(artUrl(src));
+
+  function trackReady(img: HTMLImageElement) {
+    if (img.complete && img.naturalWidth > 0) loaded = url;
+  }
 </script>
 
 <div class={["cover", { round }]}>
   {#if url && failed !== url}
-    <img src={url} alt="" loading={eager ? "eager" : "lazy"} decoding="async" onerror={() => (failed = url)} />
+    {#key url}
+      <img
+        src={url}
+        alt=""
+        class={{ ready: loaded === url }}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+        {@attach trackReady}
+        onload={() => (loaded = url)}
+        onerror={() => (failed = url)}
+      />
+    {/key}
   {:else}
     <Music size="36%" strokeWidth={1.6} />
   {/if}
@@ -20,7 +36,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 1;
-    border-radius: var(--cover-radius, 10px);
+    border-radius: var(--cover-radius, 12px);
     overflow: hidden;
     display: grid;
     place-items: center;
@@ -28,18 +44,8 @@
     color: var(--dim);
     background: var(--raised);
     box-shadow:
-      0 10px 26px rgb(0 2 12 / 0.22),
-      inset 0 0 0 1px rgb(255 255 255 / 0.16);
-  }
-  .cover::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.34),
-      inset 0 -1px 1px rgb(0 0 0 / 0.18);
-    pointer-events: none;
+      0 6px 18px rgb(0 0 0 / 0.18),
+      inset 0 0 0 1px var(--line);
   }
   .round {
     border-radius: 50%;
@@ -49,5 +55,10 @@
     height: 100%;
     object-fit: cover;
     display: block;
+    opacity: 0;
+    transition: opacity 0.24s var(--ease);
+  }
+  img.ready {
+    opacity: 1;
   }
 </style>

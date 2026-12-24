@@ -14,6 +14,9 @@ import {
   trackKey,
 } from "./api";
 import { describe, setLanguage, t } from "./i18n.svelte";
+import { clearPageCache } from "./cache";
+
+export type NavDir = "tab" | "forward" | "back";
 
 export type View =
   | { name: "home" | "explore" | "library" | "search" | "settings" }
@@ -57,6 +60,7 @@ export const app = $state({
   } as Library,
   progress: { position: 0, duration: 0, at: 0 },
   view: { name: "home" } as View,
+  navDir: "tab" as NavDir,
   expanded: false,
   panel: "none" as "none" | "lyrics" | "queue",
   menu: null as { track: Track; x: number; y: number; playlist?: number } | null,
@@ -78,14 +82,22 @@ export const app = $state({
 interface HistoryState {
   view: View;
   expanded: boolean;
+  idx: number;
 }
 
+const TOP_LEVEL = new Set(["home", "explore", "library", "search", "settings"]);
+let historyIdx = 0;
+
 function record(replace = false) {
-  const state: HistoryState = { view: $state.snapshot(app.view) as View, expanded: app.expanded };
+  if (!replace) historyIdx += 1;
+  const state: HistoryState = { view: $state.snapshot(app.view) as View, expanded: app.expanded, idx: historyIdx };
   history[replace ? "replaceState" : "pushState"](state, "");
 }
 
 export function go(view: View) {
+  const prevTop = TOP_LEVEL.has(app.view.name);
+  const nextTop = TOP_LEVEL.has(view.name);
+  app.navDir = prevTop && nextTop ? "tab" : "forward";
   app.menu = null;
   app.view = view;
   app.expanded = false;
@@ -183,7 +195,11 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function updateSettings(change: Partial<Settings>) {
   if (!app.settings) return;
+  const localeChanged =
+    (change.language !== undefined && change.language !== app.settings.language) ||
+    (change.region !== undefined && change.region !== app.settings.region);
   Object.assign(app.settings, change);
+  if (localeChanged) clearPageCache();
   applySettings();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
@@ -321,6 +337,9 @@ export async function start() {
   addEventListener("popstate", (event) => {
     const state = event.state as HistoryState | null;
     if (!state) return;
+    const targetIdx = typeof state.idx === "number" ? state.idx : historyIdx - 1;
+    app.navDir = targetIdx < historyIdx ? "back" : "forward";
+    historyIdx = targetIdx;
     app.menu = null;
     app.view = state.view;
     app.expanded = state.expanded && !!app.player.current;

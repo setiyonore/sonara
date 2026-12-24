@@ -8,7 +8,7 @@
 
 <div class="page">
   <PageTitle title={t("explore")} />
-  <Loadable load={api.explore}>
+  <Loadable load={api.explore} cacheKey="explore">
     {#snippet children(page)}
       {#each page.shelves as shelf, i (i)}<ShelfView {shelf} radio />{/each}
     {/snippet}

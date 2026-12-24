@@ -64,12 +64,12 @@
     fill("saturation", shown.light ? 0.55 : 0.72, "hsl(0 100% 50%)");
 
     if (shown.light) {
-      fill("screen", 0.52, "#e4ebf7");
+      fill("screen", 0.58, "#e6ecf6");
     } else {
-      fill("multiply", 0.5, "#7e859c");
-      const vignette = c.createRadialGradient(END * 0.45, END * 0.3, END * 0.08, END * 0.5, END * 0.5, END * 0.85);
-      vignette.addColorStop(0, "rgb(255 255 255 / 0.08)");
-      vignette.addColorStop(1, "rgb(0 0 0 / 0.65)");
+      fill("multiply", 0.42, "#5b6278");
+      const vignette = c.createRadialGradient(END * 0.45, END * 0.25, END * 0.08, END * 0.5, END * 0.5, END * 0.88);
+      vignette.addColorStop(0, "rgb(255 255 255 / 0.04)");
+      vignette.addColorStop(1, "rgb(14 16 20 / 0.82)");
       fill("source-over", 1, vignette);
     }
   }
@@ -107,15 +107,16 @@
     height: 112%;
     object-fit: cover;
   }
-  /* Di layar utama: pendaran sampul lembut hanya di bagian atas, lalu lebur ke OLED hitam / putih bersih. */
+  /* Di layar utama: pendaran sampul sangat halus hanya di puncak layar agar matte tetap tenang. */
   .scene:not(.full) canvas {
-    height: 62%;
-    opacity: 0.42;
-    mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 58%, transparent 100%);
-    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 58%, transparent 100%);
+    height: 46%;
+    opacity: 0.26;
+    mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.25) 56%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.25) 56%, transparent 100%);
   }
   .scene.full canvas {
-    animation: breathe 26s ease-in-out infinite alternate;
+    opacity: 0.68;
+    animation: breathe 28s ease-in-out infinite alternate;
   }
   .scene::after {
     content: "";

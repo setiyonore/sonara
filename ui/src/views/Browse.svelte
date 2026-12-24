@@ -22,7 +22,7 @@
 </script>
 
 <div class="page">
-  <Loadable load={() => api.browse(card.id, card.params)}>
+  <Loadable load={() => api.browse(card.id, card.params)} cacheKey={`browse:${card.id}:${card.params ?? ""}`}>
     {#snippet children(page)}
       <Hero title={page.title || card.title} subtitle={page.subtitle} description={page.description}
         artwork={page.artwork} round={card.kind === "artist"} tracks={tracksOf(page)}>

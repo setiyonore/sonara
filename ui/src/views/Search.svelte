@@ -26,7 +26,7 @@
       {/each}
     </div>
     {#key `${search.filter} ${search.query}`}
-      <Loadable load={() => api.search(search.query, search.filter)}>
+      <Loadable load={() => api.search(search.query, search.filter)} cacheKey={`search:${search.filter}:${search.query}`}>
         {#snippet children(page)}
           {#each page.shelves as shelf, i (i)}
             <ShelfView shelf={{ ...shelf, title: shelf.title || (search.filter === "all" && i === 0 ? t("topResult") : "") }} list radio />

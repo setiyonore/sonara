@@ -3436,7 +3436,7 @@ dependencies = [
 
 [[package]]
 name = "sonara"
-version = "0.1.6"
+version = "0.2.0"
 dependencies = [
  "log",
  "serde",
@@ -3454,7 +3454,7 @@ dependencies = [
 
 [[package]]
 name = "sonara-audio"
-version = "0.1.6"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "log",
@@ -3466,7 +3466,7 @@ dependencies = [
 
 [[package]]
 name = "sonara-core"
-version = "0.1.6"
+version = "0.2.0"
 dependencies = [
  "fastrand",
  "lofty",
@@ -4077,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-media-session"
-version = "0.1.6"
+version = "0.2.0"
 dependencies = [
  "log",
  "serde",

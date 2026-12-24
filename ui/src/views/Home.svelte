@@ -21,7 +21,7 @@
 
 <div class="page">
   <PageTitle title={t("home")} quiet />
-  <Loadable load={api.home}>
+  <Loadable load={api.home} cacheKey="home">
     {#snippet lead(page, failed)}
       {#if page && featured(page)}<Feature card={featured(page)!} />{:else if !page && !failed}<div class="pane wait"></div>{/if}
       {#if recent.length >= 3}

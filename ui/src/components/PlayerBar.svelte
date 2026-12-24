@@ -20,6 +20,12 @@
   let miniNow = $state(0);
   const progress = $derived(app.progress.duration ? Math.min(1, miniNow / app.progress.duration) : 0);
 
+  // Gestur geser kiri/kanan pada mini player ponsel untuk lewati/kembali lagu.
+  let dragX = $state(0);
+  let dragging = $state(false);
+  let touchStart: { x: number; y: number; locked: "h" | "v" | null } | null = null;
+  let suppressClick = false;
+
   $effect(() => {
     void [app.progress, app.player.playing, app.player.busy];
     miniNow = livePosition();
@@ -32,12 +38,60 @@
     app.panel = panel;
     expand();
   }
+
+  function onTouchStart(event: TouchEvent) {
+    if (innerWidth > 820 || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    touchStart = { x: touch.clientX, y: touch.clientY, locked: null };
+    suppressClick = false;
+  }
+
+  function onTouchMove(event: TouchEvent) {
+    if (!touchStart || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - touchStart.x;
+    const dy = touch.clientY - touchStart.y;
+    if (!touchStart.locked && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      touchStart.locked = Math.abs(dx) > Math.abs(dy) * 1.25 ? "h" : "v";
+    }
+    if (touchStart.locked === "h") {
+      dragging = true;
+      suppressClick = true;
+      dragX = Math.max(-72, Math.min(72, dx * 0.5));
+    }
+  }
+
+  function onTouchEnd() {
+    if (!touchStart) return;
+    const moved = dragX;
+    touchStart = null;
+    dragging = false;
+    dragX = 0;
+    if (moved < -28) void run(api.skip());
+    else if (moved > 28) void run(api.previous());
+  }
+
+  function openExpanded() {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    expand();
+  }
 </script>
 
 {#if track}
-  <div class="bar glass" role="region" aria-label={t("playingNow")}>
-    <div class="left">
-      <button class="now" onclick={expand} title={t("playingNow")}>
+  <div
+    class={["bar glass", { dragging }]}
+    role="region"
+    aria-label={t("playingNow")}
+    ontouchstart={onTouchStart}
+    ontouchmove={onTouchMove}
+    ontouchend={onTouchEnd}
+    ontouchcancel={onTouchEnd}
+  >
+    <div class="left" style:transform={dragX ? `translateX(${dragX}px)` : undefined}>
+      <button class="now" onclick={openExpanded} title={t("playingNow")}>
         <span class="art">
           <Cover src={track.artwork} eager />
           <span class="peek" aria-hidden="true"><ChevronUp size={18} /></span>
@@ -72,13 +126,13 @@
     </div>
 
     <div class="mini">
-      <button class="icon" aria-label={app.player.playing ? t("pause") : t("play")} onclick={() => run(api.toggle())}>
-        {#if app.player.busy && app.player.playing}<LoaderCircle size={22} class="spin" />
-        {:else if app.player.playing}<Pause size={22} fill="currentColor" strokeWidth={1} />
-        {:else}<Play size={22} fill="currentColor" />{/if}
+      <button class="icon play-pill" aria-label={app.player.playing ? t("pause") : t("play")} onclick={() => run(api.toggle())}>
+        {#if app.player.busy && app.player.playing}<LoaderCircle size={20} class="spin" />
+        {:else if app.player.playing}<Pause size={20} fill="currentColor" strokeWidth={1} />
+        {:else}<Play size={20} fill="currentColor" />{/if}
       </button>
       <button class="icon" aria-label={t("next")} onclick={() => run(api.skip())}>
-        <SkipForward size={21} fill="currentColor" /></button>
+        <SkipForward size={20} fill="currentColor" /></button>
     </div>
 
     <span class="mini-line" style:--p={progress} aria-hidden="true"></span>
@@ -93,17 +147,21 @@
     gap: 18px;
     width: 100%;
     max-width: 1120px;
-    height: 86px;
+    height: 82px;
     margin: 0 auto;
     padding: 10px 16px 10px 12px;
-    border-radius: 28px;
-    transition: transform 0.3s var(--spring), box-shadow 0.3s var(--ease);
+    border-radius: 24px;
+    transition: transform 0.28s var(--spring), box-shadow 0.25s var(--ease);
   }
   .left {
     display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
+    transition: transform 0.26s var(--spring);
+  }
+  .dragging .left {
+    transition: none;
   }
   .now {
     display: flex;
@@ -113,8 +171,8 @@
     min-width: 0;
     flex: 0 1 auto;
     padding: 4px 6px 4px 2px;
-    border-radius: 16px;
-    transition: background 0.16s var(--ease), transform 0.25s var(--spring);
+    border-radius: 14px;
+    transition: background 0.16s var(--ease), transform 0.22s var(--spring);
   }
   .now:hover {
     background: var(--hover);
@@ -124,18 +182,18 @@
   }
   .art {
     position: relative;
-    width: 56px;
+    width: 54px;
     flex: none;
-    --cover-radius: 13px;
-    border-radius: 13px;
+    --cover-radius: 12px;
+    border-radius: 12px;
   }
   .peek {
     position: absolute;
     inset: 0;
     display: grid;
     place-items: center;
-    border-radius: 13px;
-    background: rgb(0 0 0 / 0.44);
+    border-radius: 12px;
+    background: rgb(0 0 0 / 0.48);
     color: #fff;
     opacity: 0;
     transition: opacity 0.16s var(--ease);
@@ -221,9 +279,9 @@
       display: flex;
       justify-content: space-between;
       gap: 8px;
-      height: 60px;
-      padding: 0 10px 0 8px;
-      border-radius: 999px;
+      height: 62px;
+      padding: 0 8px 0 8px;
+      border-radius: 20px;
       overflow: hidden;
     }
     .wide {
@@ -245,24 +303,31 @@
       display: none;
     }
     .art {
-      width: 42px;
-      --cover-radius: 10px;
-      border-radius: 10px;
+      width: 44px;
+      --cover-radius: 11px;
+      border-radius: 11px;
     }
     .mini {
       display: flex;
       align-items: center;
+      gap: 2px;
+    }
+    .play-pill {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      width: 38px;
+      height: 38px;
     }
     .mini-line {
       display: block;
       position: absolute;
-      inset: auto 24px 0;
-      height: 2px;
+      inset: auto 16px 0;
+      height: 2.5px;
       border-radius: 99px;
       background: linear-gradient(
         to right,
         var(--accent-text) calc(var(--p, 0) * 100%),
-        rgb(255 255 255 / 0.16) calc(var(--p, 0) * 100%)
+        var(--line) calc(var(--p, 0) * 100%)
       );
       pointer-events: none;
     }

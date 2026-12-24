@@ -44,8 +44,6 @@
   }
   dialog::backdrop {
     background: var(--shade);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
   }
   form {
     display: grid;

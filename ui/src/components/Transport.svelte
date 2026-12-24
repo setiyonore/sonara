@@ -33,7 +33,7 @@
   <button class="icon" aria-label={t("previous")} title={t("previous")} onclick={() => run(api.previous())}>
     <SkipBack size={big ? 30 : 19} fill="currentColor" /></button>
   <button
-    class={["icon play", bar ? "solid-play" : "lens"]}
+    class={["icon play", bar || big ? "solid-play" : "lens"]}
     aria-label={p.playing ? t("pause") : t("play")}
     title={p.playing ? t("pause") : t("play")}
     onclick={() => run(api.toggle())}
@@ -108,26 +108,31 @@
     background: var(--accent-text);
     transform: translateX(-50%);
   }
-  .bar .solid-play {
-    width: 40px;
-    height: 40px;
+  .bar .solid-play,
+  .large .solid-play {
     background: var(--primary-bg);
     color: var(--on-invert);
     box-shadow: var(--primary-edge);
   }
-  .bar .solid-play:hover {
+  .bar .solid-play {
+    width: 40px;
+    height: 40px;
+  }
+  .bar .solid-play:hover,
+  .large .solid-play:hover {
     background: var(--primary-bg);
     filter: brightness(1.06);
-    transform: scale(1.07);
+    transform: scale(1.06);
   }
-  .bar .solid-play:active {
+  .bar .solid-play:active,
+  .large .solid-play:active {
     transform: scale(0.93);
   }
   .large {
     justify-content: space-between;
   }
   .large .play {
-    width: 74px;
-    height: 74px;
+    width: 68px;
+    height: 68px;
   }
 </style>

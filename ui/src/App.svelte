@@ -19,6 +19,7 @@
   import TrackMenu from "./components/TrackMenu.svelte";
   import UpdateBanner from "./components/UpdateBanner.svelte";
   import { api } from "./lib/api";
+  import { readScroll, saveScroll } from "./lib/cache";
   import { t } from "./lib/i18n.svelte";
   import { app, back, forward, go, livePosition, run, seek, start } from "./lib/store.svelte";
   import Browse from "./views/Browse.svelte";
@@ -48,11 +49,22 @@
 
   const viewKey = $derived(JSON.stringify(app.view));
   const current = $derived(app.view.name === "list" || app.view.name === "playlist" ? "library" : app.view.name);
+  const activeTabIdx = $derived(tabs.findIndex((item) => item.name === current));
 
   $effect(() => {
-    void viewKey;
-    main?.scrollTo(0, 0);
+    const key = viewKey;
+    const restore = app.navDir === "back";
+    void tick().then(() => {
+      requestAnimationFrame(() => {
+        if (!main) return;
+        main.scrollTop = restore ? readScroll(key) : 0;
+      });
+    });
   });
+
+  function onScroll() {
+    if (main) saveScroll(viewKey, main.scrollTop);
+  }
 
   function shortcut(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
@@ -72,25 +84,15 @@
     else if (event.key === "ArrowLeft") seek(Math.max(0, livePosition() - 10));
     else if (event.key === "Escape" && app.expanded && !app.menu) history.back();
   }
-
-  /** Menggeser pantulan spekular halus mengikuti posisi kursor di atas kaca. */
-  function glint(event: PointerEvent) {
-    if (event.pointerType === "touch" || !app.settings?.glass || app.settings.reduceMotion) return;
-    const surface = (event.target as HTMLElement | null)?.closest(".glass, .pane") as HTMLElement | null;
-    if (!surface) return;
-    const r = surface.getBoundingClientRect();
-    surface.style.setProperty("--gx", `${event.clientX - r.left}px`);
-    surface.style.setProperty("--gy", `${event.clientY - r.top}px`);
-  }
 </script>
 
-<svelte:window onkeydown={shortcut} onpointermove={glint} />
+<svelte:window onkeydown={shortcut} />
 
 {#if app.ready}
   <div class={["shell", { covered: app.expanded }]} inert={app.expanded}>
     <Scene src={app.player.current?.track.artwork ?? null} light={app.light} />
     <nav class="side pane" aria-label={t("home")}>
-      <div class="brand"><img src="/ikon.svg" alt="" width="32" height="32" /><b>Sonara</b></div>
+      <div class="brand"><img src="/ikon.png" alt="" width="34" height="34" /><b>Sonara</b></div>
       {#each places as { name, icon: Icon } (name)}
         <button class={{ lens: current === name }} aria-current={current === name ? "page" : undefined} onclick={() => go({ name })}>
           <Icon size={20} />{t(name)}</button>
@@ -107,16 +109,18 @@
       </div>
     </nav>
 
-    <main bind:this={main}>
+    <main bind:this={main} onscroll={onScroll}>
       {#key viewKey}
-        {#if app.view.name === "home"}<Home />
-        {:else if app.view.name === "explore"}<Explore />
-        {:else if app.view.name === "search"}<Search />
-        {:else if app.view.name === "library"}<Library />
-        {:else if app.view.name === "settings"}<Settings />
-        {:else if app.view.name === "browse"}<Browse card={app.view.card} />
-        {:else if app.view.name === "list"}<TrackList list={app.view.list} />
-        {:else if app.view.name === "playlist"}<TrackList playlist={app.view.id} />{/if}
+        <div class={["view-stage", `dir-${app.navDir}`]}>
+          {#if app.view.name === "home"}<Home />
+          {:else if app.view.name === "explore"}<Explore />
+          {:else if app.view.name === "search"}<Search />
+          {:else if app.view.name === "library"}<Library />
+          {:else if app.view.name === "settings"}<Settings />
+          {:else if app.view.name === "browse"}<Browse card={app.view.card} />
+          {:else if app.view.name === "list"}<TrackList list={app.view.list} />
+          {:else if app.view.name === "playlist"}<TrackList playlist={app.view.id} />{/if}
+        </div>
       {/key}
     </main>
 
@@ -131,16 +135,19 @@
     <div class="dock">
       <PlayerBar />
       <div class="foot">
-      <nav class="tabs glass" aria-label={t("home")}>
-        {#each tabs as { name, icon: Icon } (name)}
-          <button class={{ lens: current === name }} aria-current={current === name ? "page" : undefined} onclick={() => go({ name })}>
-            <Icon size={21} /><span>{t(name)}</span></button>
-        {/each}
-      </nav>
-      {#if app.info.online}
-        <div class="glass round"><button class={["icon", { lens: current === "search" }]} aria-label={t("search")}
-          onclick={() => go({ name: "search" })}><SearchIcon size={23} /></button></div>
-      {/if}
+        <nav class="tabs glass" aria-label={t("home")} style:--tabs={tabs.length}>
+          {#if activeTabIdx >= 0}
+            <span class="tab-slider" style:--idx={activeTabIdx} aria-hidden="true"></span>
+          {/if}
+          {#each tabs as { name, icon: Icon } (name)}
+            <button class={{ active: current === name }} aria-current={current === name ? "page" : undefined} onclick={() => go({ name })}>
+              <Icon size={21} /><span>{t(name)}</span></button>
+          {/each}
+        </nav>
+        {#if app.info.online}
+          <div class="glass round"><button class={["icon", { active: current === "search" }]} aria-label={t("search")}
+            onclick={() => go({ name: "search" })}><SearchIcon size={22} /></button></div>
+        {/if}
       </div>
     </div>
   </div>
@@ -159,7 +166,7 @@
   .shell {
     height: 100%;
     display: grid;
-    grid-template-columns: 252px minmax(0, 1fr);
+    grid-template-columns: 248px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     position: relative;
     isolation: isolate;
@@ -167,37 +174,41 @@
   /* Tertutup pemutar layar penuh: tidak perlu digambar lagi. */
   .covered {
     visibility: hidden;
-    transition: visibility 0s 0.45s;
+    transition: visibility 0s 0.38s;
   }
   .side {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin: 16px 0 16px 16px;
-    padding: 20px 14px;
-    border-radius: 32px;
+    margin: 14px 0 14px 14px;
+    padding: 18px 12px;
+    border-radius: 26px;
     min-height: 0;
   }
   .brand {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 0 10px 16px;
+    padding: 2px 10px 16px;
     font-size: 20px;
     letter-spacing: -0.02em;
+  }
+  .brand img {
+    border-radius: 9px;
+    box-shadow: 0 3px 10px rgb(0 0 0 / 0.2);
   }
   .side button:not(.icon) {
     display: flex;
     align-items: center;
     gap: 13px;
     width: 100%;
-    min-height: 46px;
-    padding: 0 15px;
-    border-radius: 18px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 15px;
     font-weight: 550;
     text-align: left;
     flex: none;
-    transition: background 0.16s var(--ease), transform 0.24s var(--spring), box-shadow 0.2s var(--ease);
+    transition: background 0.16s var(--ease), transform 0.22s var(--spring), color 0.16s var(--ease);
   }
   .side button:not(.lens):hover {
     background: var(--hover);
@@ -213,9 +224,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 14px 4px 0 15px;
-    font-size: 13.5px;
-    font-weight: 600;
+    padding: 14px 4px 0 14px;
+    font-size: 13px;
+    font-weight: 650;
   }
   .lists {
     display: grid;
@@ -223,31 +234,74 @@
     align-content: start;
     overflow-y: auto;
     min-height: 0;
-    /* Ruang supaya bayangan pilihan aktif tidak terpotong. */
-    margin: 0 -14px -20px;
-    padding: 2px 14px 20px;
+    margin: 0 -12px -18px;
+    padding: 2px 12px 18px;
     scrollbar-width: none;
   }
   main {
     overflow-y: auto;
     overflow-x: hidden;
     padding-bottom: 128px;
+    scroll-behavior: auto;
+  }
+  .view-stage {
+    min-height: 100%;
+    will-change: transform, opacity;
+  }
+  .dir-tab {
+    animation: viewTab 0.21s var(--ease) both;
+  }
+  .dir-forward {
+    animation: viewForward 0.26s var(--ease) both;
+  }
+  .dir-back {
+    animation: viewBack 0.26s var(--ease) both;
+  }
+  @keyframes viewTab {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes viewForward {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  @keyframes viewBack {
+    from {
+      opacity: 0;
+      transform: translateX(-18px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
   }
   .top {
     position: absolute;
-    left: calc(252px + var(--gutter));
-    top: 16px;
+    left: calc(248px + var(--gutter));
+    top: 14px;
     z-index: 5;
     display: flex;
-    gap: 12px;
-    width: min(570px, 100% - 252px - 2 * var(--gutter));
+    gap: 10px;
+    width: min(560px, 100% - 248px - 2 * var(--gutter));
   }
   .top > div {
-    border-radius: 25px;
+    border-radius: 24px;
     padding: 0 5px;
     display: flex;
     align-items: center;
-    height: 50px;
+    height: 48px;
   }
   .top .find {
     display: block;
@@ -257,9 +311,9 @@
   }
   .dock {
     position: absolute;
-    left: calc(252px + var(--gutter));
+    left: calc(248px + var(--gutter));
     right: var(--gutter);
-    bottom: 16px;
+    bottom: 14px;
     z-index: 5;
   }
   .foot {
@@ -275,11 +329,11 @@
   }
   .toasts div {
     grid-area: 1 / 1;
-    padding: 12px 22px;
+    padding: 11px 20px;
     border-radius: 99px;
     max-width: calc(100vw - 40px);
     font-weight: 550;
-    --glass-bg: var(--glass-menu-bg);
+    background: var(--glass-menu-bg);
   }
   @media (max-width: 820px) {
     .shell {
@@ -290,63 +344,91 @@
       display: none;
     }
     main {
-      padding-bottom: calc(176px + var(--safe-bottom));
+      padding-bottom: calc(184px + var(--safe-bottom));
     }
+    /* Scrim gradien halus di bawah mencegah teks/kartu bertabrakan di balik bilah bawah. */
     .dock {
-      left: 14px;
-      right: 14px;
-      bottom: calc(14px + var(--safe-bottom));
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 22px 12px calc(12px + var(--safe-bottom));
+      background: linear-gradient(
+        180deg,
+        transparent 0%,
+        color-mix(in oklab, var(--bg) 88%, transparent) 24%,
+        var(--bg) 48%
+      );
       display: grid;
-      gap: 10px;
+      gap: 9px;
     }
     .foot {
       display: flex;
-      gap: 10px;
+      gap: 9px;
     }
     .tabs {
+      position: relative;
       flex: 1;
       min-width: 0;
-      display: flex;
-      border-radius: 999px;
+      display: grid;
+      grid-template-columns: repeat(var(--tabs, 3), minmax(0, 1fr));
+      border-radius: 22px;
       padding: 5px;
     }
+    .tab-slider {
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      left: 5px;
+      width: calc((100% - 10px) / var(--tabs, 3));
+      border-radius: 17px;
+      background: var(--tab-lens);
+      box-shadow: var(--tab-lens-edge);
+      transform: translateX(calc(var(--idx, 0) * 100%));
+      transition: transform 0.28s var(--ease);
+      pointer-events: none;
+      z-index: 0;
+    }
     .tabs button {
-      flex: 1;
+      position: relative;
+      z-index: 1;
       min-width: 0;
-      height: 54px;
+      height: 52px;
       display: grid;
       place-content: center;
       justify-items: center;
       gap: 2px;
-      border-radius: 999px;
+      border-radius: 17px;
       font-size: 11.5px;
       font-weight: 600;
-      transition: transform 0.22s var(--spring), color 0.16s var(--ease);
+      color: var(--dim);
+      transition: transform 0.2s var(--spring), color 0.18s var(--ease);
     }
     .tabs button:active {
       transform: scale(0.94);
     }
-    .tabs .lens {
-      background: var(--tab-lens);
-      box-shadow: var(--tab-lens-edge);
+    .tabs button.active {
       color: var(--accent-text);
     }
     .round {
       flex: none;
-      border-radius: 50%;
+      border-radius: 22px;
       padding: 5px;
+      display: grid;
+      place-items: center;
     }
     .round .icon {
-      width: 54px;
-      height: 54px;
+      width: 52px;
+      height: 52px;
+      border-radius: 17px;
+      color: var(--dim);
     }
-    .round .lens {
+    .round .icon.active {
       background: var(--tab-lens);
       box-shadow: var(--tab-lens-edge);
       color: var(--accent-text);
     }
     .toasts {
-      bottom: calc(166px + var(--safe-bottom));
+      bottom: calc(168px + var(--safe-bottom));
     }
   }
 </style>

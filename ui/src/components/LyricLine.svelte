@@ -14,11 +14,12 @@
 <style>
   button {
     width: 100%;
-    min-height: 2.5em;
+    min-height: 2.2em;
     text-align: left;
-    font-size: 20px;
-    line-height: 1.25;
-    font-weight: 700;
+    font-size: 16px;
+    line-height: 1.35;
+    font-weight: 650;
+    color: rgb(243 245 248 / 0.86);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
